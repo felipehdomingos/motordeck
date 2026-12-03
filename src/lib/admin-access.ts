@@ -1,4 +1,4 @@
-import { createHash, randomBytes, scrypt as nodeScrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt, scrypt as nodeScrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { query } from './postgres';
 import { getTenant } from './tenant';
@@ -7,6 +7,10 @@ export const adminSessionCookie = 'motordeck_admin_session';
 export const platformSessionCookie = 'motordeck_platform_session';
 export const adminSessionMaxAge = 8 * 60 * 60;
 export const inviteTtlHours = 72;
+// Código de 8 dígitos: o cliente pode pedir outro a cada 60 s; vale 15 min e erra no máximo 5 vezes.
+export const accessCodeCooldownSeconds = 60;
+export const accessCodeTtlHours = 0.25;
+export const accessCodeMaxAttempts = 5;
 // Hash que nunca confere com senha alguma: o usuário convidado só entra depois de definir a senha.
 export const pendingPasswordHash = '!';
 export const adminPermissions = ['vehicles:read', 'vehicles:write', 'vehicles:delete', 'plate:lookup', 'users:manage'] as const;
@@ -123,6 +127,56 @@ export async function createInvite(userId: string, hours = inviteTtlHours) {
     [tokenHash(token), userId, hours],
   );
   return token;
+}
+
+const codeHash = (userId: string, code: string) => createHash('sha256').update(`${userId}:${code}`).digest('hex');
+export const normalizeAccessCode = (value: unknown) => (typeof value === 'string' ? value.replace(/\D/g, '') : '');
+
+// Acrescenta um código de 8 dígitos ao convite (mesma linha do link): usar um ou outro encerra os dois.
+export async function attachInviteCode(token: string) {
+  const [reset] = await query<{ user_id: string }>('SELECT user_id FROM admin_password_resets WHERE token_hash = $1', [tokenHash(token)]);
+  if (!reset) return;
+  const code = String(randomInt(0, 100_000_000)).padStart(8, '0');
+  await query('UPDATE admin_password_resets SET code_hash = $2, attempts = 0 WHERE token_hash = $1', [tokenHash(token), codeHash(reset.user_id, code)]);
+  return code;
+}
+
+// Pedido feito pelo próprio cliente. Quem chama responde sempre igual, exista a conta ou não.
+// Só gera se o último código tiver mais de 60 s; o código vai para o e-mail cadastrado da conta.
+export async function requestAccessCode(tenantId: string, identity: string) {
+  const user = await findAdminByUsername(tenantId, identity);
+  if (!user) return;
+  const [recent] = await query<{ wait: boolean }>(
+    `SELECT (created_at > now() - ($2 * interval '1 second')) AS wait FROM admin_password_resets
+     WHERE user_id = $1 AND code_hash IS NOT NULL ORDER BY created_at DESC LIMIT 1`,
+    [user.id, accessCodeCooldownSeconds],
+  );
+  if (recent?.wait) return;
+  const token = await createInvite(user.id, accessCodeTtlHours);
+  const code = await attachInviteCode(token);
+  return code ? { code, user: { email: user.email, name: user.name } } : undefined;
+}
+
+// Define a senha com o código. A tentativa é contada antes de conferir, para não haver corrida de palpites.
+export async function resetAdminPasswordWithCode(tenantId: string, identity: string, rawCode: string, password: string) {
+  const code = normalizeAccessCode(rawCode);
+  if (code.length !== 8) return false;
+  const user = await findAdminByUsername(tenantId, identity);
+  if (!user) return false;
+  const [reset] = await query<{ token_hash: string; code_hash: string }>(
+    `UPDATE admin_password_resets SET attempts = attempts + 1
+     WHERE token_hash = (SELECT token_hash FROM admin_password_resets
+       WHERE user_id = $1 AND used_at IS NULL AND expires_at > now() AND code_hash IS NOT NULL AND attempts < $2
+       ORDER BY created_at DESC LIMIT 1)
+       AND attempts < $2 AND used_at IS NULL
+     RETURNING token_hash, code_hash`,
+    [user.id, accessCodeMaxAttempts],
+  );
+  if (!reset || !equalBytes(Buffer.from(reset.code_hash, 'hex'), Buffer.from(codeHash(user.id, code), 'hex'))) return false;
+  await query('UPDATE admin_users SET password_hash = $1 WHERE id = $2', [await hashPassword(password), user.id]);
+  await query('UPDATE admin_password_resets SET used_at = now() WHERE token_hash = $1', [reset.token_hash]);
+  await query('DELETE FROM admin_sessions WHERE user_id = $1', [user.id]);
+  return true;
 }
 
 export async function resetAdminPassword(tenantId: string, token: string, password: string) {

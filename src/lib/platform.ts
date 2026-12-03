@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { adminPermissions, createAdminUser, createInvite, inviteTtlHours, pendingPasswordHash } from './admin-access';
+import { adminPermissions, attachInviteCode, createAdminUser, createInvite, inviteTtlHours, pendingPasswordHash } from './admin-access';
 import { query } from './postgres';
 import { clearTenantCache } from './tenant';
 
@@ -85,7 +85,8 @@ export async function findTenantInfo(tenantId: string) {
 export async function inviteTenantOwner(tenantId: string) {
   const owner = await findTenantOwner(tenantId);
   if (!owner) return;
-  return { owner, token: await createInvite(owner.id) };
+  const token = await createInvite(owner.id);
+  return { owner, token, code: await attachInviteCode(token) };
 }
 
 export async function createPlatformAdmin(input: { username: string; email: string; name: string; password: string }) {
