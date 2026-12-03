@@ -70,9 +70,12 @@ export async function findTenantOwner(tenantId: string) {
   return row;
 }
 
+// `host` é o endereço que o cliente divulga: domínios técnicos de hospedagem (ECS, Azure)
+// só entram se o cliente não tiver outro.
 export async function findTenantInfo(tenantId: string) {
   const [row] = await query<{ id: string; name: string; host: string | null }>(
-    `SELECT t.id, t.name, (SELECT d.host FROM tenant_domains d WHERE d.tenant_id = t.id ORDER BY d.created_at ASC LIMIT 1) AS host
+    `SELECT t.id, t.name, (SELECT d.host FROM tenant_domains d WHERE d.tenant_id = t.id
+        ORDER BY (d.host LIKE '%.on.aws' OR d.host LIKE '%.azurewebsites.net') ASC, d.created_at ASC LIMIT 1) AS host
      FROM tenants t WHERE t.id = $1`,
     [tenantId],
   );
