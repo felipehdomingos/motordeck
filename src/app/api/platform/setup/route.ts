@@ -14,8 +14,8 @@ export async function POST(request: Request) {
   const name = text(body?.name);
   const password = typeof body?.password === 'string' ? body.password : '';
   if (!setupTokenIsValid(text(body?.setupToken))) return platformError('Código inicial inválido.', 401);
-  if (!/^[a-z0-9._-]{3,40}$/.test(username) || !/^\S+@\S+\.\S+$/.test(email) || name.length < 2 || password.length < 12) {
-    return platformError('Informe nome, e-mail, usuário válido e senha com pelo menos 12 caracteres.');
+  if (!/^[a-z0-9._-]{3,40}$/.test(username) || !/^\S+@\S+\.\S+$/.test(email) || name.length < 2 || password.length < 8) {
+    return platformError('Informe nome, e-mail, usuário válido e senha com pelo menos 8 caracteres.');
   }
   try {
     await createPlatformAdmin({ username, email, name, password });

@@ -20,6 +20,7 @@ export default function PlatformDashboard({ userName }: { userName: string }) {
   const [message, setMessage] = useState('');
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);
+  const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (key: keyof typeof form) => (event: { target: { value: string } }) => setForm(current => ({ ...current, [key]: event.target.value }));
 
@@ -37,6 +38,12 @@ export default function PlatformDashboard({ userName }: { userName: string }) {
     if (invite.sent) setMessage(`Convite enviado para ${invite.email}.`);
     else { setMessage(`E-mail não configurado. Envie este link para ${invite.email}:`); setLink(invite.url || ''); }
   }
+  // Número com DDD; sem o 55 do Brasil, ele é acrescentado.
+  const whatsappUrl = (text: string) => {
+    const digits = phone.replace(/\D/g, '');
+    const number = digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
+    return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
+  };
   async function copyLink() {
     try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2000); }
     catch { setMessage('Não foi possível copiar. Selecione o link e copie manualmente.'); }
@@ -73,8 +80,9 @@ export default function PlatformDashboard({ userName }: { userName: string }) {
       <code title={link}>{link.replace(/\?token=.*/, '?token=••••••••')}</code>
       <div className="invite-actions">
         <button type="button" onClick={copyLink}>{copied ? <Check size={15}/> : <Copy size={15}/>} {copied ? 'Copiado' : 'Copiar link'}</button>
-        <a href={`https://wa.me/?text=${encodeURIComponent(`Defina sua senha de acesso ao painel: ${link}`)}`} target="_blank" rel="noopener noreferrer"><MessageCircle size={15}/> WhatsApp</a>
+        <a href={whatsappUrl(`Olá! Seu acesso ao painel foi criado. Defina sua senha por este link (vale 72 horas e só funciona uma vez): ${link}`)} target="_blank" rel="noopener noreferrer"><MessageCircle size={15}/> Enviar pelo WhatsApp</a>
       </div>
+      <label className="invite-phone">WhatsApp do administrador (com DDD)<input type="tel" inputMode="tel" value={phone} onChange={event => setPhone(event.target.value)} placeholder="(11) 91234-5678" autoComplete="off"/></label>
       <small>Link de uso único, válido por 72 horas. Quem tiver o link define a senha da conta.</small>
     </div>}
     <section className="platform-list">{tenants.map(tenant => <article className="platform-row" key={tenant.id}>
