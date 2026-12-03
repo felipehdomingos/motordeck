@@ -25,7 +25,7 @@ export default function AdminUsersPanel() {
   function toggle(permission: Permission) { setForm(current => ({ ...current, permissions: current.permissions.includes(permission) ? current.permissions.filter(item => item !== permission) : [...current.permissions, permission] })); }
   function report(invite: Invite | undefined, email: string) {
     if (invite?.sent) { setMessage(`Convite enviado para ${email}. A pessoa define a própria senha pelo link.`); setShown(null); }
-    else { setMessage('O envio de e-mail não está configurado. Envie o link ou o código abaixo para a pessoa:'); setShown(invite ? { url: invite.url, code: invite.code, activateUrl: invite.activateUrl } : null); }
+    else { setMessage('O envio de e-mail não está configurado. Envie o link ou o código abaixo para a pessoa:'); setShown(invite ? { url: invite.url, code: invite.code, activateUrl: invite.activateUrl, startUrl: invite.startUrl } : null); }
   }
   async function create() {
     setBusy(true); setMessage(''); setShown(null);

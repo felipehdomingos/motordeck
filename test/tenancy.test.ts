@@ -56,9 +56,9 @@ describe('multi-cliente', () => {
 
   it('migra os dados existentes para o primeiro cliente e é idempotente', async () => {
     const applied = await runMigrations(migrationDb, migrationsDir, () => undefined);
-    assert.deepEqual(applied, ['002_multitenant.sql', '003_access_codes.sql']);
+    assert.deepEqual(applied, ['002_multitenant.sql', '003_access_codes.sql', '004_code_requests.sql']);
     assert.deepEqual(await runMigrations(migrationDb, migrationsDir, () => undefined), []);
-    assert.equal((await readdir(migrationsDir)).length, 3);
+    assert.equal((await readdir(migrationsDir)).length, 4);
 
     const vehicles = (await db.query<{ tenant_id: string; slug: string }>('SELECT tenant_id, slug FROM vehicles')).rows;
     assert.deepEqual(vehicles, [{ tenant_id: 'mesquiatti', slug: 'local-legado' }]);

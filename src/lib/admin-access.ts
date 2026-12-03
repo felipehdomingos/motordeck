@@ -141,42 +141,80 @@ export async function attachInviteCode(token: string) {
   return code;
 }
 
+export type CodeTarget = { identity?: string; token?: string };
+type Contact = { id: string; email: string; name: string };
+
+// Quem é a conta: pelo convite (link) ou pelo e-mail/usuário digitado.
+async function resolveContact(tenantId: string, target: CodeTarget): Promise<Contact | undefined> {
+  if (target.token) return findInviteContact(tenantId, target.token);
+  if (target.identity) {
+    const user = await findAdminByUsername(tenantId, target.identity);
+    return user && { id: user.id, email: user.email, name: user.name };
+  }
+}
+
+// Só quem tem o convite válido enxerga de qual conta ele é (a tela mostra o e-mail mascarado).
+export async function findInviteContact(tenantId: string, token: string) {
+  const [row] = await query<Contact>(
+    `SELECT u.id, u.email, u.name FROM admin_password_resets r JOIN admin_users u ON u.id = r.user_id
+     WHERE r.token_hash = $1 AND r.used_at IS NULL AND r.expires_at > now() AND u.tenant_id = $2 AND u.active = true`,
+    [tokenHash(token), tenantId],
+  );
+  return row;
+}
+
 // Pedido feito pelo próprio cliente. Quem chama responde sempre igual, exista a conta ou não.
-// Só gera se o último código tiver mais de 60 s; o código vai para o e-mail cadastrado da conta.
-export async function requestAccessCode(tenantId: string, identity: string) {
-  const user = await findAdminByUsername(tenantId, identity);
+// Só gera se o último pedido tiver mais de 60 s; o código vai para o e-mail cadastrado da conta.
+// Se já existe convite válido, o código novo entra nele (o link continua valendo).
+export async function requestAccessCode(tenantId: string, target: CodeTarget) {
+  const user = await resolveContact(tenantId, target);
   if (!user) return;
   const [recent] = await query<{ wait: boolean }>(
-    `SELECT (created_at > now() - ($2 * interval '1 second')) AS wait FROM admin_password_resets
-     WHERE user_id = $1 AND code_hash IS NOT NULL ORDER BY created_at DESC LIMIT 1`,
+    `SELECT (code_requested_at > now() - ($2 * interval '1 second')) AS wait FROM admin_password_resets
+     WHERE user_id = $1 AND code_hash IS NOT NULL AND code_requested_at IS NOT NULL ORDER BY code_requested_at DESC LIMIT 1`,
     [user.id, accessCodeCooldownSeconds],
   );
   if (recent?.wait) return;
-  const token = await createInvite(user.id, accessCodeTtlHours);
-  const code = await attachInviteCode(token);
-  return code ? { code, user: { email: user.email, name: user.name } } : undefined;
+  const code = String(randomInt(0, 100_000_000)).padStart(8, '0');
+  const hash = codeHash(user.id, code);
+  // Convite ou pedido anterior ainda válido: o código novo entra nele. Senão, cria um pedido de 15 minutos.
+  let [row] = await query<{ token_hash: string }>(
+    `UPDATE admin_password_resets SET code_hash = $2, attempts = 0, code_requested_at = now()
+     WHERE token_hash = (SELECT token_hash FROM admin_password_resets WHERE user_id = $1 AND used_at IS NULL AND expires_at > now() ORDER BY created_at DESC LIMIT 1)
+     RETURNING token_hash`,
+    [user.id, hash],
+  );
+  if (!row) {
+    const created = tokenHash(await createInvite(user.id, accessCodeTtlHours));
+    [row] = await query<{ token_hash: string }>(
+      'UPDATE admin_password_resets SET code_hash = $1, attempts = 0, code_requested_at = now() WHERE token_hash = $2 RETURNING token_hash',
+      [hash, created],
+    );
+  }
+  return row ? { code, user: { email: user.email, name: user.name } } : undefined;
 }
 
-// Define a senha com o código. A tentativa é contada antes de conferir, para não haver corrida de palpites.
-export async function resetAdminPasswordWithCode(tenantId: string, identity: string, rawCode: string, password: string) {
+// Passo 2: confere o código. A tentativa é contada antes de conferir, para não haver corrida de palpites.
+// Se estiver certo, devolve uma autorização de 10 minutos, que o passo 3 usa para definir a senha.
+export async function verifyAccessCode(tenantId: string, target: CodeTarget, rawCode: string) {
   const code = normalizeAccessCode(rawCode);
-  if (code.length !== 8) return false;
-  const user = await findAdminByUsername(tenantId, identity);
-  if (!user) return false;
+  if (code.length !== 8) return;
+  const user = await resolveContact(tenantId, target);
+  if (!user) return;
   const [reset] = await query<{ token_hash: string; code_hash: string }>(
     `UPDATE admin_password_resets SET attempts = attempts + 1
      WHERE token_hash = (SELECT token_hash FROM admin_password_resets
        WHERE user_id = $1 AND used_at IS NULL AND expires_at > now() AND code_hash IS NOT NULL AND attempts < $2
+         AND (code_requested_at IS NULL OR code_requested_at > now() - ($3 * interval '1 hour'))
        ORDER BY created_at DESC LIMIT 1)
        AND attempts < $2 AND used_at IS NULL
      RETURNING token_hash, code_hash`,
-    [user.id, accessCodeMaxAttempts],
+    [user.id, accessCodeMaxAttempts, accessCodeTtlHours],
   );
-  if (!reset || !equalBytes(Buffer.from(reset.code_hash, 'hex'), Buffer.from(codeHash(user.id, code), 'hex'))) return false;
-  await query('UPDATE admin_users SET password_hash = $1 WHERE id = $2', [await hashPassword(password), user.id]);
-  await query('UPDATE admin_password_resets SET used_at = now() WHERE token_hash = $1', [reset.token_hash]);
-  await query('DELETE FROM admin_sessions WHERE user_id = $1', [user.id]);
-  return true;
+  if (!reset || !equalBytes(Buffer.from(reset.code_hash, 'hex'), Buffer.from(codeHash(user.id, code), 'hex'))) return;
+  const ticket = randomBytes(32).toString('base64url');
+  await query(`UPDATE admin_password_resets SET token_hash = $2, code_hash = NULL, expires_at = now() + interval '10 minutes' WHERE token_hash = $1`, [reset.token_hash, tokenHash(ticket)]);
+  return ticket;
 }
 
 export async function resetAdminPassword(tenantId: string, token: string, password: string) {

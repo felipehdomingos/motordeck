@@ -35,7 +35,7 @@ export default function PlatformDashboard({ userName }: { userName: string }) {
   function report(invite: Invite | undefined) {
     if (!invite) { setMessage('Não há administrador convidável neste cliente.'); return; }
     if (invite.sent) setMessage(`Convite enviado para ${invite.email}.`);
-    else { setMessage(`E-mail não configurado. Envie o link ou o código para ${invite.email}:`); setInvite({ url: invite.url, code: invite.code, activateUrl: invite.activateUrl }); }
+    else { setMessage(`E-mail não configurado. Envie o link ou o código para ${invite.email}:`); setInvite({ url: invite.url, code: invite.code, activateUrl: invite.activateUrl, startUrl: invite.startUrl }); }
   }
   const create = () => run(async () => { report((await call('/api/platform/tenants', 'POST', form)).invite); setForm(emptyForm); });
   const resend = (tenant: Tenant) => {
