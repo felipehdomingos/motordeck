@@ -1,5 +1,5 @@
 import { attachInviteCode, createAdminUser, createInvite, getAdminSession, hasPermission, inviteTtlHours, pendingPasswordHash, type AdminPermission } from '@/lib/admin-access';
-import { activateLink, passwordLink, sendInviteEmail } from '@/lib/email';
+import { activateLink, passwordLink, sendInviteEmail, startLink } from '@/lib/email';
 import { isSameOrigin, requestOrigin } from '@/lib/origin';
 import { usernameFromEmail } from '@/lib/platform';
 import { query } from '@/lib/postgres';
@@ -35,7 +35,7 @@ async function deliverInvite(request: Request, user: { id: string; email: string
   const token = await createInvite(user.id);
   const code = await attachInviteCode(token);
   const sent = await sendInviteEmail({ to: user.email, name: user.name, token, code, origin, siteName: tenant?.name ?? 'MotorDeck', hours: inviteTtlHours });
-  return { sent, url: sent ? undefined : passwordLink(origin, token), code: sent ? undefined : code, activateUrl: sent ? undefined : activateLink(origin) };
+  return { sent, url: sent ? undefined : passwordLink(origin, token), code: sent ? undefined : code, activateUrl: sent ? undefined : activateLink(origin), startUrl: sent ? undefined : startLink(origin, token) };
 }
 
 export async function POST(request: Request) {

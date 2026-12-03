@@ -3,6 +3,15 @@ export function passwordLink(origin: string, token: string) {
   return `${origin}/redefinir-senha?token=${encodeURIComponent(token)}`;
 }
 
+export const emailEnabled = () => Boolean(process.env.RESEND_API_KEY && process.env.AUTH_FROM_EMAIL);
+
+// te***@gm***.com: o suficiente para a pessoa reconhecer o próprio e-mail.
+export function maskEmail(email: string) {
+  const [local = '', domain = ''] = email.toLowerCase().split('@');
+  const [first = '', ...rest] = domain.split('.');
+  return `${local.slice(0, 2)}***@${first.slice(0, 2)}***${rest.length ? `.${rest.join('.')}` : ''}`;
+}
+
 async function sendEmail(input: { to: string; subject: string; text: string }) {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.AUTH_FROM_EMAIL;
@@ -28,6 +37,7 @@ export function sendPasswordResetEmail(input: { to: string; name: string; token:
 }
 
 export const activateLink = (origin: string) => `${origin}/primeiro-acesso`;
+export const startLink = (origin: string, token: string) => `${origin}/primeiro-acesso?convite=${encodeURIComponent(token)}`;
 
 export function sendInviteEmail(input: { to: string; name: string; token: string; code?: string; origin: string; siteName: string; hours: number }) {
   return sendEmail({

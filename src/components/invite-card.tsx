@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Check, Copy, MessageCircle } from 'lucide-react';
 
-export type InviteInfo = { url?: string; code?: string; activateUrl?: string };
+export type InviteInfo = { url?: string; code?: string; activateUrl?: string; startUrl?: string };
 
 // Cartão do convite: link + código de 8 dígitos, copiar e envio direto pelo WhatsApp do cliente.
 export default function InviteCard({ invite, onError }: { invite: InviteInfo; onError?: (message: string) => void }) {
@@ -14,8 +14,8 @@ export default function InviteCard({ invite, onError }: { invite: InviteInfo; on
   const spaced = code ? `${code.slice(0, 4)} ${code.slice(4)}` : '';
   const message = [
     'Olá! Seu acesso ao painel foi criado.',
-    link && `Defina sua senha por este link (só funciona uma vez): ${link}`,
-    code && `Ou use o código ${spaced}${invite.activateUrl ? ` em ${invite.activateUrl}` : ''}.`,
+    (invite.startUrl ?? link) && `Acesse este link e siga os passos para definir sua senha: ${invite.startUrl ?? link}`,
+    code && `Se pedirem o código de acesso, use: ${spaced}`,
   ].filter(Boolean).join('\n\n');
   const digits = phone.replace(/\D/g, '');
   const number = digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
