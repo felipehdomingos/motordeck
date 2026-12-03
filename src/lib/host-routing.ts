@@ -2,8 +2,8 @@
 // Só vale para os domínios listados em ADMIN_SPLIT_DOMAINS (ex.: brunomesquiatti.com.br), porque o subdomínio admin precisa
 // existir no DNS, no certificado e no balanceador. Os demais domínios continuam servindo tudo no mesmo endereço.
 
-const adminPaths = ['/admin', '/api/admin', '/api/auth', '/login', '/esqueci-senha', '/redefinir-senha', '/api/health', '/api/vehicle-photos'];
-const sitePathsMovedToAdmin = ['/admin', '/login', '/esqueci-senha', '/redefinir-senha'];
+const adminPaths = ['/admin', '/api/admin', '/api/auth', '/login', '/esqueci-senha', '/redefinir-senha', '/primeiro-acesso', '/api/health', '/api/vehicle-photos'];
+const sitePathsMovedToAdmin = ['/admin', '/login', '/esqueci-senha', '/redefinir-senha', '/primeiro-acesso'];
 
 const under = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
 

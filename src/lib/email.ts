@@ -27,10 +27,20 @@ export function sendPasswordResetEmail(input: { to: string; name: string; token:
   });
 }
 
-export function sendInviteEmail(input: { to: string; name: string; token: string; origin: string; siteName: string; hours: number }) {
+export const activateLink = (origin: string) => `${origin}/primeiro-acesso`;
+
+export function sendInviteEmail(input: { to: string; name: string; token: string; code?: string; origin: string; siteName: string; hours: number }) {
   return sendEmail({
     to: input.to,
     subject: `Seu acesso ao painel de ${input.siteName}`,
-    text: `Olá, ${input.name}. Seu acesso ao painel de ${input.siteName} foi criado. Acesse este link para definir sua senha: ${passwordLink(input.origin, input.token)}\n\nO link vale por ${Math.round(input.hours)} horas e só pode ser usado uma vez.`,
+    text: `Olá, ${input.name}. Seu acesso ao painel de ${input.siteName} foi criado. Acesse este link para definir sua senha: ${passwordLink(input.origin, input.token)}\n\nO link vale por ${Math.round(input.hours)} horas e só pode ser usado uma vez.${input.code ? `\n\nSe preferir, entre em ${activateLink(input.origin)} e use o código ${input.code} com o seu e-mail.` : ''}`,
+  });
+}
+
+export function sendAccessCodeEmail(input: { to: string; name: string; code: string; origin: string; siteName: string; minutes: number }) {
+  return sendEmail({
+    to: input.to,
+    subject: `Seu código de acesso: ${input.code}`,
+    text: `Olá, ${input.name}. Seu código de acesso ao painel de ${input.siteName} é ${input.code}.\n\nDigite o código em ${activateLink(input.origin)} para definir sua senha. Ele vale por ${input.minutes} minutos e só pode ser usado uma vez. Se você não pediu, ignore esta mensagem.`,
   });
 }
