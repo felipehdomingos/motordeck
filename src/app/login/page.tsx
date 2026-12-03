@@ -3,6 +3,7 @@
 import { type FormEvent, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, LockKeyhole } from 'lucide-react';
+import PasswordInput from '@/components/password-input';
 
 export default function LoginPage() {
   const [username, setUsername] = useState('');
@@ -36,7 +37,7 @@ export default function LoginPage() {
     <p>Entre para gerenciar os veículos e as informações publicadas no site. O primeiro acesso é feito pelo link de convite enviado ao seu e-mail.</p>
     <form onSubmit={submit} className="login-form">
       <label>Usuário ou e-mail<input autoComplete="username" value={username} onChange={event => setUsername(event.target.value)} required /></label>
-      <label>Senha<input type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required /></label>
+      <label>Senha<PasswordInput autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required /></label>
       <button className="button" type="submit" disabled={busy}>{busy ? 'Aguarde...' : 'Entrar no painel'} <ArrowRight size={17}/></button>
     </form>
     {message && <p className="login-error" role="alert">{message}</p>}

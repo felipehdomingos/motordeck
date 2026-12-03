@@ -2,6 +2,7 @@
 
 import { type FormEvent, useEffect, useState } from 'react';
 import { ArrowRight, LockKeyhole } from 'lucide-react';
+import PasswordInput from '@/components/password-input';
 
 export default function PlatformLoginPage() {
   const [setup, setSetup] = useState(false);
@@ -41,7 +42,7 @@ export default function PlatformLoginPage() {
     <form onSubmit={submit} className="login-form">
       {setup && <><label>Nome completo<input autoComplete="name" value={form.name} onChange={set('name')} required /></label><label>E-mail<input type="email" autoComplete="email" value={form.email} onChange={set('email')} required /></label><label>Código de configuração<input type="password" autoComplete="off" value={form.setupToken} onChange={set('setupToken')} required /></label></>}
       <label>{setup ? 'Usuário' : 'Usuário ou e-mail'}<input autoComplete="username" value={form.username} onChange={set('username')} required /></label>
-      <label>Senha<input type="password" autoComplete={setup ? 'new-password' : 'current-password'} minLength={setup ? 12 : undefined} value={form.password} onChange={set('password')} required /></label>
+      <label>Senha<PasswordInput autoComplete={setup ? 'new-password' : 'current-password'} minLength={setup ? 8 : undefined} value={form.password} onChange={set('password')} required /></label>
       <button className="button" type="submit" disabled={busy}>{busy ? 'Aguarde...' : setup ? 'Criar e entrar' : 'Entrar'} <ArrowRight size={17}/></button>
     </form>
     {message && <p className="login-error" role="alert">{message}</p>}
