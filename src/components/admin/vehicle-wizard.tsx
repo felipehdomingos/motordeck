@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Camera, Check, FileImage, Save, Search, Trash2, WandSparkles } from 'lucide-react';
 import type { LocalVehicle } from '@/lib/local-vehicles';
 import { money } from '@/lib/data';
-import { normalizePlate, type PlateLookup } from '@/lib/plate-lookup';
+import { normalizePlate, pickFipeVersion, type PlateLookup } from '@/lib/plate-lookup';
 import { blank, loadOCR, numeric, parseConsultationText, prepareImage, saveRecord, validate, vehiclesRequest, type VehicleFields } from './vehicle-utils';
 
 // Cadastro de veículo em etapas: uma pergunta por vez, com revisão antes de publicar.
@@ -70,17 +70,20 @@ export default function VehicleWizard({ slug, plateLookupEnabled }: { slug?: str
       const data = await response.json().catch(() => null);
       if (!response.ok || !data) throw new Error(data?.message || 'Não foi possível consultar a placa.');
       const { versions, fipe, fipeCode, fipeText, ...vehicle } = data as PlateLookup;
-      setForm(current => ({ ...current, ...vehicle, fipe: fipe === null ? '' : String(fipe ?? '').replace('.', ','), fipeCode: fipe === null ? '' : fipeCode }));
+      const picked = fipe === null ? pickFipeVersion(versions, `${vehicle.model} ${vehicle.version}`) : null;
+      const fipeValue = picked ? picked.value : fipe;
+      const fipeLabel = picked ? picked.valueText : fipeText;
+      setForm(current => ({
+        ...current, ...vehicle,
+        version: picked?.label ?? vehicle.version,
+        fipe: fipeValue === null ? '' : String(fipeValue ?? '').replace('.', ','),
+        fipeCode: picked ? picked.code : fipe === null ? '' : fipeCode,
+      }));
       setPlateLookup(data);
-      setPlateMessage(fipe === null && versions.length ? 'Dados encontrados. Falta escolher a versão FIPE.' : fipe === null ? 'Dados encontrados. A FIPE não foi localizada.' : `Dados encontrados. FIPE${data.fipeReference ? ' de ' + data.fipeReference : ''}: ${fipeText || money(fipe)}.`);
+      setPlateMessage(fipeValue === null ? 'Dados encontrados. A FIPE não foi localizada.' : `Dados encontrados. FIPE${data.fipeReference ? ' de ' + data.fipeReference : ''}: ${fipeLabel || money(fipeValue)}.`);
     } catch (error) {
       setPlateMessage(error instanceof Error ? error.message : 'Não foi possível consultar a placa.');
     } finally { setBusy(false); }
-  }
-
-  function chooseFipeVersion(code: string) {
-    const version = plateLookup?.versions.find(option => option.code === code);
-    setForm(current => ({ ...current, version: version?.label ?? plateLookup?.version ?? current.version, fipeCode: version?.code ?? '', fipe: String(version?.value ?? '').replace('.', ',') }));
   }
 
   function extracted(text: string) {
@@ -165,11 +168,6 @@ export default function VehicleWizard({ slug, plateLookupEnabled }: { slug?: str
         </div>
         {!plateLookupEnabled && <p className="adm-hint">A consulta de placa não está habilitada para o seu acesso. Você pode seguir e digitar os dados.</p>}
         {plateMessage && <p className="adm-note" role="status">{plateMessage}</p>}
-        {plateLookup?.fipe === null && !!plateLookup.versions.length && <label className="adm-field">Versão FIPE
-          <select value={form.fipeCode} onChange={event => chooseFipeVersion(event.target.value)} disabled={busy}>
-            <option value="">Selecione a versão</option>
-            {plateLookup.versions.map(option => <option key={option.code} value={option.code}>{option.label}{option.value !== null ? ' · ' + (option.valueText || money(option.value)) : ''}</option>)}
-          </select></label>}
         <details className="adm-details"><summary>Importar de uma captura ou texto da consulta</summary>
           <div className="adm-upload"><FileImage size={26}/><label className="adm-upload-btn">Escolher captura<input type="file" accept="image/*" onChange={event => { const file = event.target.files?.[0]; if (!file) return; setOcrFile(file); setOcrPreview(URL.createObjectURL(file)); setPlateMessage('Captura carregada. Clique em “Ler captura”.'); }}/></label><span>JPG, PNG ou imagem do celular</span></div>
           {ocrPreview && <img className="adm-shot" src={ocrPreview} alt="Captura da consulta selecionada"/>}
