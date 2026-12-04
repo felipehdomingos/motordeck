@@ -1,12 +1,13 @@
-import type { Metadata } from 'next';
 import { headers } from 'next/headers';
-import { redirect } from 'next/navigation';
-import AdminDashboard from '@/components/admin-dashboard';
-import AdminUsersPanel from '@/components/admin-users-panel';
-import { getAdminSession } from '@/lib/admin-access';
-export const metadata:Metadata={title:{absolute:'Painel de cadastro | MotorDeck'},robots:{index:false,follow:false}};
-export default async function AdminPage(){
+import Link from 'next/link';
+import { Plus } from 'lucide-react';
+import PageHeader from '@/components/admin/page-header';
+import { Overview } from '@/components/admin/vehicle-list';
+import { getAdminSession, hasPermission } from '@/lib/admin-access';
+
+export default async function AdminHome() {
   const session = await getAdminSession(await headers());
-  if (!session) redirect('/login?next=/admin');
-  return <><AdminDashboard plateLookupEnabled={session.permissions.includes('plate:lookup') || session.role === 'owner'} permissions={session.permissions} />{(session.permissions.includes('users:manage') || session.role === 'owner') && <AdminUsersPanel />}</>;
+  const canWrite = hasPermission(session, 'vehicles:write');
+  const first = session?.name.split(/\s+/)[0] ?? '';
+  return <><PageHeader title={`Olá, ${first}`} text="Acompanhe seu estoque e cadastre novos veículos." actions={canWrite && <Link className="adm-btn" href="/admin/veiculos/novo"><Plus size={17}/> Novo veículo</Link>}/><Overview canWrite={canWrite}/></>;
 }

@@ -1,0 +1,75 @@
+'use client';
+
+import { type ReactNode, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { CarFront, ExternalLink, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, ShieldCheck, X, type LucideIcon } from 'lucide-react';
+
+// Para criar uma nova área do painel: adicione uma entrada aqui (e a página em src/app/admin/<área>).
+// `permission` esconde o item de quem não pode usar; sem ele, todo usuário do painel vê.
+type NavItem = { href: string; label: string; icon: LucideIcon; permission?: string; exact?: boolean };
+type NavSection = { title: string; items: NavItem[] };
+const sections: NavSection[] = [
+  { title: 'Principal', items: [
+    { href: '/admin', label: 'Visão geral', icon: LayoutDashboard, exact: true },
+    { href: '/admin/veiculos', label: 'Veículos', icon: CarFront },
+  ] },
+  { title: 'Administração', items: [
+    { href: '/admin/usuarios', label: 'Acessos e permissões', icon: ShieldCheck, permission: 'users:manage' },
+  ] },
+];
+
+export type ShellUser = { name: string; email: string; roleLabel: string; permissions: string[]; owner: boolean };
+
+export default function AdminShell({ user, tenantName, siteUrl, children }: { user: ShellUser; tenantName: string; siteUrl: string; children: ReactNode }) {
+  const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [drawerPath, setDrawerPath] = useState(pathname);
+
+  // Lembra se o menu estava recolhido.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { setCollapsed(localStorage.getItem('admin-sidebar') === 'collapsed'); }, []);
+  // Fecha a gaveta do celular ao trocar de página.
+  if (drawerPath !== pathname) { setDrawerPath(pathname); setOpen(false); }
+
+  const toggle = () => setCollapsed(current => { localStorage.setItem('admin-sidebar', current ? 'open' : 'collapsed'); return !current; });
+  const allowed = (item: NavItem) => !item.permission || user.owner || user.permissions.includes(item.permission);
+  const active = (item: NavItem) => item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
+  async function logout() { await fetch('/api/auth/logout', { method: 'POST' }); window.location.assign('/login'); }
+  const initials = user.name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'U';
+
+  return <div className={`adm-app${collapsed ? ' is-collapsed' : ''}${open ? ' is-open' : ''}`}>
+    <header className="adm-topbar">
+      <button type="button" className="adm-icon-btn" aria-label="Abrir menu" aria-expanded={open} aria-controls="adm-sidebar" onClick={() => setOpen(true)}><Menu size={20}/></button>
+      <span className="adm-brand-mini">{tenantName}</span>
+    </header>
+    {open && <button type="button" className="adm-scrim" aria-label="Fechar menu" onClick={() => setOpen(false)}/>}
+    <aside className="adm-sidebar" id="adm-sidebar" aria-label="Menu do painel">
+      <div className="adm-sidebar-head">
+        <Link href="/admin" className="adm-brand" aria-label="Início do painel"><span className="adm-logo">M</span><span className="adm-brand-text"><strong>MotorDeck</strong><small>{tenantName}</small></span></Link>
+        <button type="button" className="adm-icon-btn adm-close" aria-label="Fechar menu" onClick={() => setOpen(false)}><X size={19}/></button>
+      </div>
+      <nav className="adm-nav">
+        {sections.map(section => {
+          const items = section.items.filter(allowed);
+          if (!items.length) return null;
+          return <div className="adm-nav-section" key={section.title}>
+            <span className="adm-nav-title">{section.title}</span>
+            {items.map(item => { const Icon = item.icon; return <Link key={item.href} href={item.href} className={active(item) ? 'is-active' : ''} aria-current={active(item) ? 'page' : undefined} title={collapsed ? item.label : undefined}><Icon size={19}/><span>{item.label}</span></Link>; })}
+          </div>;
+        })}
+      </nav>
+      <div className="adm-sidebar-foot">
+        <a className="adm-nav-link" href={siteUrl} target="_blank" rel="noreferrer" title={collapsed ? 'Ver site' : undefined}><ExternalLink size={18}/><span>Ver site</span></a>
+        <div className="adm-user">
+          <span className="adm-avatar" aria-hidden="true">{initials}</span>
+          <span className="adm-user-text"><strong>{user.name}</strong><small>{user.roleLabel}</small></span>
+          <button type="button" className="adm-icon-btn" onClick={logout} aria-label="Sair" title="Sair"><LogOut size={17}/></button>
+        </div>
+        <button type="button" className="adm-collapse" onClick={toggle} aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'}>{collapsed ? <PanelLeftOpen size={18}/> : <><PanelLeftClose size={18}/><span>Recolher menu</span></>}</button>
+      </div>
+    </aside>
+    <main className="adm-main" id="conteudo">{children}</main>
+  </div>;
+}
