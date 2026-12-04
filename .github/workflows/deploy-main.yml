@@ -129,9 +129,8 @@ jobs:
           aws iam create-service-linked-role --aws-service-name ecs.amazonaws.com 2>/dev/null || true
           EXEC_ROLE="arn:aws:iam::$ACCOUNT_ID:role/motordeck-ecs-task-execution"
           INFRA_ROLE="arn:aws:iam::$ACCOUNT_ID:role/motordeck-ecs-express-infra"
-          # Chaves opcionais (e-mail dos convites): só entram se já existirem no segredo, para não impedir o container de subir.
-          OPTIONAL_KEYS="$(aws secretsmanager get-secret-value --secret-id "$SECRET_ARN" --query SecretString --output text 2>/dev/null | jq -c '(keys) - (keys - ["RESEND_API_KEY","AUTH_FROM_EMAIL"])' 2>/dev/null || echo '[]')"
-          echo "Chaves opcionais encontradas no segredo: $OPTIONAL_KEYS"
+          # Chaves de e-mail (Resend): precisam existir no segredo motordeck/<serviço>/production.
+          OPTIONAL_KEYS='["RESEND_API_KEY","AUTH_FROM_EMAIL"]'
           PRIMARY="$(jq -cn --argjson optional "$OPTIONAL_KEYS" --arg image "$IMAGE" --arg origin "$APP_ORIGIN_URL" --arg platform "$PLATFORM_HOSTS_VALUE" --arg split "$ADMIN_SPLIT_DOMAINS_VALUE" --arg secret "$SECRET_ARN" '{image:$image,containerPort:3000,awsLogsConfiguration:{logGroup:("/ecs/"+env.SERVICE_NAME),logStreamPrefix:"ecs"},environment:[{name:"APP_ENV",value:"production"},{name:"APP_ORIGIN",value:$origin},{name:"PLATFORM_HOSTS",value:$platform},{name:"ADMIN_SPLIT_DOMAINS",value:$split}],secrets:[{name:"DATABASE_URL",valueFrom:($secret+":DATABASE_URL::")},{name:"ADMIN_SETUP_TOKEN",valueFrom:($secret+":ADMIN_SETUP_TOKEN::")}]+($optional|map({name:.,valueFrom:($secret+":"+.+"::")}))}')"
           SERVICE_ARN="$(aws ecs list-services --cluster "$CLUSTER_NAME" --query "serviceArns[?ends_with(@, '/$SERVICE_NAME')]" --output text || true)"
           if [ -n "$SERVICE_ARN" ] && [ "$SERVICE_ARN" != "None" ]; then
