@@ -13,6 +13,13 @@ import { deleteVehicle, findPhoto, findPublished, listAdmin, listPublished, stor
 import type { LocalVehicle } from '../src/lib/local-vehicles';
 import { completeTask, loadAgenda, saveTask } from '../src/lib/agenda';
 import { deleteEntry, listEntries, saveEntry, settleEntry } from '../src/lib/finance';
+import { commissionToPayable, deleteCommission, listCommissions, saveCommission, setCommissionStatus } from '../src/lib/commissions';
+import { deleteInteraction, listInteractions, saveInteraction } from '../src/lib/interactions';
+import { importClients } from '../src/lib/import';
+import { buildExport } from '../src/lib/exports';
+import { loadReport } from '../src/lib/reports';
+import { parseCsv, toCsv } from '../src/lib/csv';
+import { loadPortfolio } from '../src/lib/portfolio';
 import { listProposals, saveProposal } from '../src/lib/proposals';
 import { deleteDeal, listDeals, moveDeal, saveDeal } from '../src/lib/deals';
 
@@ -60,9 +67,9 @@ describe('multi-cliente', () => {
 
   it('migra os dados existentes para o primeiro cliente e é idempotente', async () => {
     const applied = await runMigrations(migrationDb, migrationsDir, () => undefined);
-    assert.deepEqual(applied, ['002_multitenant.sql', '003_access_codes.sql', '004_code_requests.sql', '005_crm.sql', '006_vehicle_owner.sql', '007_modules_consortium.sql', '008_contemplation.sql', '009_client_address.sql', '010_vehicle_deals.sql', '011_proposals_agenda_finance.sql']);
+    assert.deepEqual(applied, ['002_multitenant.sql', '003_access_codes.sql', '004_code_requests.sql', '005_crm.sql', '006_vehicle_owner.sql', '007_modules_consortium.sql', '008_contemplation.sql', '009_client_address.sql', '010_vehicle_deals.sql', '011_proposals_agenda_finance.sql', '012_commissions.sql', '013_interactions.sql']);
     assert.deepEqual(await runMigrations(migrationDb, migrationsDir, () => undefined), []);
-    assert.equal((await readdir(migrationsDir)).length, 11);
+    assert.equal((await readdir(migrationsDir)).length, 13);
 
     const vehicles = (await db.query<{ tenant_id: string; slug: string }>('SELECT tenant_id, slug FROM vehicles')).rows;
     assert.deepEqual(vehicles, [{ tenant_id: 'mesquiatti', slug: 'local-legado' }]);
@@ -169,6 +176,61 @@ describe('multi-cliente', () => {
     assert.equal((await loadAgenda(t, 'consortium')).items.some(i => i.id === task), false);
     await completeTask(t, 'vehicles', task);
     assert.equal((await loadAgenda(t, 'vehicles')).items.some(i => i.id === task), false);
+  });
+
+  it('comissões: cálculo no servidor, conta a pagar uma única vez e baixa em cascata', async () => {
+    const t = 't-a';
+    const id = await saveCommission(t, 'vehicles', { seller: 'João', description: 'Venda Civic', baseCents: 5000000, percentBp: 150, clientId: 'cli-fin' });
+    const first = (await listCommissions(t, 'vehicles')).items.find(c => c.id === id);
+    assert.equal(first?.amountCents, 75000);
+    await assert.rejects(saveCommission(t, 'vehicles', { seller: 'João', description: 'x', baseCents: 100, percentBp: 20000 }));
+    await commissionToPayable(t, 'vehicles', id, '2030-02-01');
+    await assert.rejects(commissionToPayable(t, 'vehicles', id, '2030-02-01'));
+    const payable = (await listEntries(t, 'vehicles', 'payable')).items.find(e => e.category === 'Comissão');
+    assert.equal(payable?.amountCents, 75000);
+    await setCommissionStatus(t, 'vehicles', id, 'paid', '2030-02-02');
+    assert.equal((await listEntries(t, 'vehicles', 'payable')).items.find(e => e.category === 'Comissão')?.status, 'paid');
+    await assert.rejects(deleteCommission(t, 'vehicles', id));
+    assert.deepEqual((await listCommissions(t, 'consortium')).items, []);
+    assert.equal((await listCommissions(t, 'vehicles')).bySeller[0]?.paid, 75000);
+  });
+
+  it('carteira: só quem fechou negócio na área', async () => {
+    const t = 't-a';
+    await saveDeal(t, { clientId: 'cli-fin', interest: 'Corolla', stage: 'won', valueCents: 9000000 });
+    await saveDeal(t, { clientId: 'cli-fin', interest: 'Gol', stage: 'visit', valueCents: 3000000 });
+    const portfolio = await loadPortfolio(t, 'vehicles');
+    assert.deepEqual(portfolio.rows.map(r => r.title), ['Corolla']);
+    assert.equal(portfolio.totalCents, 9000000);
+    assert.deepEqual((await loadPortfolio(t, 'consortium')).rows, []);
+  });
+
+  it('atendimento, relatório, exportação e importação rodam por área e loja', async () => {
+    const t = 't-a';
+    const id = await saveInteraction(t, 'vehicles', 'Atendente', { clientId: 'cli-fin', channel: 'whatsapp', note: 'Pediu foto do Civic' });
+    assert.equal((await listInteractions(t, 'vehicles')).length, 1);
+    assert.deepEqual(await listInteractions(t, 'consortium'), []);
+    await assert.rejects(saveInteraction(t, 'vehicles', 'x', { clientId: 'nao-existe', note: 'x' }));
+    await assert.rejects(saveInteraction(t, 'vehicles', 'x', { clientId: 'cli-fin', note: '   ' }));
+    await deleteInteraction(t, 'vehicles', id);
+
+    const report = await loadReport(t, 'vehicles', '2000-01-01', '2100-01-01');
+    assert.equal(report.won >= 1, true);
+    assert.equal(report.conversionPct !== null, true);
+    await assert.rejects(loadReport(t, 'vehicles', '2030-02-01', '2030-01-01'));
+    assert.equal((await loadReport(t, 'consortium', '2000-01-01', '2100-01-01')).won, 0);
+
+    const csv = await buildExport(t, 'clients', 'vehicles');
+    assert.equal(csv.startsWith('﻿Nome;Telefone'), true);
+    assert.equal(csv.includes('Joao Funil'), true);
+    assert.equal((await buildExport('t-b', 'clients', 'vehicles')).includes('Joao Funil'), false);
+    for (const r of ['deals', 'quotas', 'proposals', 'receivable', 'payable', 'commissions'] as const) assert.equal((await buildExport(t, r, r === 'quotas' ? 'consortium' : 'vehicles')).startsWith('﻿'), true);
+    assert.equal(toCsv(['a'], [['=1+1'], ['x;y']]).includes("'=1+1"), true);
+    assert.deepEqual(parseCsv('Nome;Tel\n"Ana; B";119\n'), [['Nome', 'Tel'], ['Ana; B', '119']]);
+
+    const result = await importClients(t, ['Nome;Telefone;E-mail;Cidade', 'Carla Import;(11) 95555-0001;carla@x.com;Santos', 'Carla Import;11955550001;;', 'Sem Fone;;;', 'João Acento;11955550002;;'].join('\n'));
+    assert.deepEqual({ created: result.created, skipped: result.skipped, errors: result.errors.length }, { created: 2, skipped: 1, errors: 1 });
+    await assert.rejects(importClients(t, 'Cidade\nSantos'));
   });
 
   it('guarda o proprietário e os valores internos do CRM sem expô-los no catálogo público', async () => {

@@ -1,4 +1,5 @@
 import { headers } from 'next/headers';
+import Link from 'next/link';
 import { Handshake, Landmark, UserPlus, Users } from 'lucide-react';
 import ClientsPanel from '@/components/admin/crm/clients-panel';
 import { BarList, ChartCard, MonthlyColumns } from '@/components/admin/dashboard-charts';
@@ -18,7 +19,7 @@ export default async function ClientsPage() {
     ...(consortium ? [{ label: 'Com consórcio', value: data.withConsortium, icon: Landmark }] : []),
   ] : [];
   return <>
-    <PageHeader title="Clientes" text="Um cadastro só. Depois de salvar, você escolhe se o interesse é consórcio ou veículos."/>
+    <PageHeader title="Clientes" text="Um cadastro só. Depois de salvar, você escolhe se o interesse é consórcio ou veículos." actions={hasPermission(session, 'crm:write') && <Link className="adm-btn adm-btn-ghost" href="/admin/clientes/importar">Importar / exportar</Link>}/>
     {data && <>
       <div className="adm-metrics">{metrics.map(({ label, value, icon: Icon }) => <div key={label} className="adm-metric"><span className="adm-metric-icon"><Icon size={17}/></span><p>{label}</p><strong>{value}</strong></div>)}</div>
       <div className="adm-charts adm-gap">

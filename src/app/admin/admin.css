@@ -355,3 +355,5 @@ a.adm-choice svg{color:var(--adm-accent);flex:none}
 .adm-board-empty{font-size:12px;margin:0}
 
 .adm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+.adm-pad{padding:16px}

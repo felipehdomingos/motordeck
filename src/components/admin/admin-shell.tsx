@@ -3,7 +3,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowDownToLine, ArrowUpFromLine, CalendarDays, CarFront, FileText, ContactRound, Kanban, Landmark, ExternalLink, LayoutDashboard, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, ShieldCheck, Sun, X, type LucideIcon } from 'lucide-react';
+import { ArrowDownToLine, ChartColumn, MessageCircle, BadgePercent, Briefcase, ArrowUpFromLine, CalendarDays, CarFront, FileText, ContactRound, Kanban, Landmark, ExternalLink, LayoutDashboard, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, ShieldCheck, Sun, X, type LucideIcon } from 'lucide-react';
 
 // Para criar uma nova área do painel: adicione uma entrada aqui (e a página em src/app/admin/<área>).
 // `permission` esconde o item de quem não pode usar; sem ele, todo usuário do painel vê.
@@ -20,6 +20,10 @@ const sections: NavSection[] = [
     { href: '/admin/veiculos/agenda', label: 'Agenda', icon: CalendarDays, permission: 'vehicles:read', module: 'vehicles' },
     { href: '/admin/veiculos/contas-a-receber', label: 'Contas a receber', icon: ArrowDownToLine, permission: 'finance:read', module: 'vehicles' },
     { href: '/admin/veiculos/contas-a-pagar', label: 'Contas a pagar', icon: ArrowUpFromLine, permission: 'finance:read', module: 'vehicles' },
+    { href: '/admin/veiculos/carteira', label: 'Carteira', icon: Briefcase, permission: 'vehicles:read', module: 'vehicles' },
+    { href: '/admin/veiculos/comissoes', label: 'Comissões', icon: BadgePercent, permission: 'finance:read', module: 'vehicles' },
+    { href: '/admin/veiculos/atendimento', label: 'Atendimento', icon: MessageCircle, permission: 'vehicles:read', module: 'vehicles' },
+    { href: '/admin/veiculos/relatorios', label: 'Relatórios', icon: ChartColumn, permission: 'vehicles:read', module: 'vehicles' },
     { href: '/admin/veiculos', label: 'Estoque', icon: CarFront, permission: 'vehicles:read', module: 'vehicles', exact: true },
   ] },
   { title: 'Consórcio', items: [
@@ -29,6 +33,10 @@ const sections: NavSection[] = [
     { href: '/admin/consorcio/agenda', label: 'Agenda', icon: CalendarDays, permission: 'consortium:read', module: 'consortium' },
     { href: '/admin/consorcio/contas-a-receber', label: 'Contas a receber', icon: ArrowDownToLine, permission: 'finance:read', module: 'consortium' },
     { href: '/admin/consorcio/contas-a-pagar', label: 'Contas a pagar', icon: ArrowUpFromLine, permission: 'finance:read', module: 'consortium' },
+    { href: '/admin/consorcio/carteira', label: 'Carteira', icon: Briefcase, permission: 'consortium:read', module: 'consortium' },
+    { href: '/admin/consorcio/comissoes', label: 'Comissões', icon: BadgePercent, permission: 'finance:read', module: 'consortium' },
+    { href: '/admin/consorcio/atendimento', label: 'Atendimento', icon: MessageCircle, permission: 'consortium:read', module: 'consortium' },
+    { href: '/admin/consorcio/relatorios', label: 'Relatórios', icon: ChartColumn, permission: 'consortium:read', module: 'consortium' },
     { href: '/admin/consorcio/cotas', label: 'Cotas', icon: Landmark, permission: 'consortium:read', module: 'consortium' },
   ] },
   { title: 'Clientes', items: [
