@@ -5,6 +5,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Um deploy por vez: o mais recente espera o atual terminar (nunca cancela um em andamento).
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
 permissions:
   contents: read
   id-token: write
