@@ -19,6 +19,8 @@ import { importClients } from '../src/lib/import';
 import { buildExport } from '../src/lib/exports';
 import { loadReport } from '../src/lib/reports';
 import { parseCsv, toCsv } from '../src/lib/csv';
+import { listAutomations, runAutomations, saveAutomation } from '../src/lib/automations';
+import { listTeam, teamStats } from '../src/lib/team';
 import { loadPortfolio } from '../src/lib/portfolio';
 import { listProposals, saveProposal } from '../src/lib/proposals';
 import { deleteDeal, listDeals, moveDeal, saveDeal } from '../src/lib/deals';
@@ -67,9 +69,9 @@ describe('multi-cliente', () => {
 
   it('migra os dados existentes para o primeiro cliente e é idempotente', async () => {
     const applied = await runMigrations(migrationDb, migrationsDir, () => undefined);
-    assert.deepEqual(applied, ['002_multitenant.sql', '003_access_codes.sql', '004_code_requests.sql', '005_crm.sql', '006_vehicle_owner.sql', '007_modules_consortium.sql', '008_contemplation.sql', '009_client_address.sql', '010_vehicle_deals.sql', '011_proposals_agenda_finance.sql', '012_commissions.sql', '013_interactions.sql']);
+    assert.deepEqual(applied, ['002_multitenant.sql', '003_access_codes.sql', '004_code_requests.sql', '005_crm.sql', '006_vehicle_owner.sql', '007_modules_consortium.sql', '008_contemplation.sql', '009_client_address.sql', '010_vehicle_deals.sql', '011_proposals_agenda_finance.sql', '012_commissions.sql', '013_interactions.sql', '014_team_automations.sql']);
     assert.deepEqual(await runMigrations(migrationDb, migrationsDir, () => undefined), []);
-    assert.equal((await readdir(migrationsDir)).length, 13);
+    assert.equal((await readdir(migrationsDir)).length, 14);
 
     const vehicles = (await db.query<{ tenant_id: string; slug: string }>('SELECT tenant_id, slug FROM vehicles')).rows;
     assert.deepEqual(vehicles, [{ tenant_id: 'mesquiatti', slug: 'local-legado' }]);
@@ -231,6 +233,38 @@ describe('multi-cliente', () => {
     const result = await importClients(t, ['Nome;Telefone;E-mail;Cidade', 'Carla Import;(11) 95555-0001;carla@x.com;Santos', 'Carla Import;11955550001;;', 'Sem Fone;;;', 'João Acento;11955550002;;'].join('\n'));
     assert.deepEqual({ created: result.created, skipped: result.skipped, errors: result.errors.length }, { created: 2, skipped: 1, errors: 1 });
     await assert.rejects(importClients(t, 'Cidade\nSantos'));
+  });
+
+  it('equipe e automações: responsável por cartão, tarefas automáticas sem duplicar', async () => {
+    const t = 't-a';
+    await db.query(`DELETE FROM crm_tasks WHERE tenant_id = 't-a'`);
+    await db.query(`DELETE FROM vehicle_deals WHERE tenant_id = 't-a'`);
+    const deal = await saveDeal(t, { clientId: 'cli-fin', interest: 'Fit', stage: 'negotiating', valueCents: 4000000, seller: 'Rita' });
+    const sold = await saveDeal(t, { clientId: 'cli-fin', interest: 'HB20', stage: 'won', valueCents: 6000000, seller: 'Rita' });
+    await saveDeal(t, { clientId: 'cli-fin', interest: 'Uno', stage: 'new' });
+    await db.query(`UPDATE vehicle_deals SET updated_at = now() - interval '10 days' WHERE id IN ($1, $2)`, [deal, sold]);
+    const stats = await teamStats(t, 'vehicles');
+    const rita = stats.rows.find(r => r.seller === 'Rita');
+    assert.deepEqual({ open: rita?.open, won: rita?.won, wonCents: rita?.wonCents, unassigned: stats.unassigned }, { open: 1, won: 1, wonCents: 6000000, unassigned: 1 });
+    assert.equal(Array.isArray(await listTeam(t)), true);
+
+    assert.equal((await listAutomations(t, 'vehicles')).every(a => !a.enabled), true);
+    await runAutomations(t, 'vehicles');
+    assert.equal((await db.query(`SELECT 1 FROM crm_tasks WHERE tenant_id = 't-a'`)).rows.length, 0);
+    await saveAutomation(t, 'vehicles', { kind: 'stale', enabled: true, days: 7 });
+    await saveAutomation(t, 'vehicles', { kind: 'after_sale', enabled: true, days: 5 });
+    await assert.rejects(saveAutomation(t, 'vehicles', { kind: 'stale', enabled: true, days: 0 }));
+    await assert.rejects(saveAutomation(t, 'vehicles', { kind: 'outra', enabled: true, days: 3 }));
+    await runAutomations(t, 'vehicles');
+    await runAutomations(t, 'vehicles');
+    const titles = (await db.query<{ title: string }>(`SELECT title FROM crm_tasks WHERE tenant_id = 't-a' AND area = 'vehicles' ORDER BY title`)).rows.map(r => r.title);
+    assert.deepEqual(titles, ['Pós-venda: Ana Financeiro', 'Retomar contato: Ana Financeiro']);
+    await runAutomations(t, 'consortium');
+    assert.equal((await db.query(`SELECT 1 FROM crm_tasks WHERE tenant_id = 't-a' AND area = 'consortium'`)).rows.length, 0);
+    await saveAutomation(t, 'consortium', { kind: 'proposal_followup', enabled: true, days: 1 });
+    await db.query(`UPDATE crm_proposals SET status = 'sent', updated_at = now() - interval '3 days' WHERE tenant_id = 't-a' AND area = 'consortium'`);
+    await runAutomations(t, 'consortium');
+    assert.equal((await db.query(`SELECT 1 FROM crm_tasks WHERE tenant_id = 't-a' AND area = 'consortium' AND title LIKE 'Cobrar resposta%'`)).rows.length, 1);
   });
 
   it('guarda o proprietário e os valores internos do CRM sem expô-los no catálogo público', async () => {

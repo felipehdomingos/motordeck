@@ -1,10 +1,13 @@
 import { areaGuard } from '@/lib/area-guard';
+import { runAutomations } from '@/lib/automations';
 import { completeTask, deleteTask, loadAgenda, saveTask } from '@/lib/agenda';
 import { crmFailure, crmReply } from '@/lib/crm-api';
 
 export async function GET(request: Request) {
   const guard = await areaGuard(request, new URL(request.url).searchParams.get('area'), false);
   if ('error' in guard) return guard.error;
+  // As regras ligadas geram as tarefas ao abrir a agenda; uma falha aqui não pode derrubar a agenda.
+  await runAutomations(guard.tenantId, guard.area).catch(() => undefined);
   try { return crmReply(await loadAgenda(guard.tenantId, guard.area)); } catch (error) { return crmFailure(error); }
 }
 

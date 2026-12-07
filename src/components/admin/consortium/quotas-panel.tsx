@@ -8,9 +8,9 @@ import type { CrmClient } from '@/lib/crm';
 import { forecast, type HistoryPoint } from '@/lib/contemplation';
 import Drawer from '../crm/drawer';
 
-type Form = { id: string; clientId: string; administrator: string; segment: string; plan: string; credit: string; term: string; installment: string; bid: string; groupCode: string; objective: string; status: string; nextReturn: string; contemplationDate: string; simulationRef: string; notes: string };
-const empty: Form = { id: '', clientId: '', administrator: 'Embracon', segment: 'auto', plan: '', credit: '', term: '', installment: '', bid: '', groupCode: '', objective: '', status: 'new', nextReturn: '', contemplationDate: '', simulationRef: '', notes: '' };
-const toForm = (q: Quota): Form => ({ id: q.id, clientId: q.clientId, administrator: q.administrator, segment: q.segment, plan: q.plan, credit: fromCents(q.creditCents), term: q.termMonths ? String(q.termMonths) : '', installment: fromCents(q.installmentCents), bid: fromCents(q.bidCents), groupCode: q.groupCode, objective: q.objective, status: q.status, nextReturn: q.nextReturn ?? '', contemplationDate: q.contemplationDate ?? '', simulationRef: q.simulationRef, notes: q.notes });
+type Form = { id: string; clientId: string; administrator: string; segment: string; plan: string; credit: string; term: string; installment: string; bid: string; groupCode: string; objective: string; status: string; nextReturn: string; contemplationDate: string; simulationRef: string; seller: string; notes: string };
+const empty: Form = { id: '', clientId: '', administrator: 'Embracon', segment: 'auto', plan: '', credit: '', term: '', installment: '', bid: '', groupCode: '', objective: '', status: 'new', nextReturn: '', contemplationDate: '', simulationRef: '', seller: '', notes: '' };
+const toForm = (q: Quota): Form => ({ id: q.id, clientId: q.clientId, administrator: q.administrator, segment: q.segment, plan: q.plan, credit: fromCents(q.creditCents), term: q.termMonths ? String(q.termMonths) : '', installment: fromCents(q.installmentCents), bid: fromCents(q.bidCents), groupCode: q.groupCode, objective: q.objective, status: q.status, nextReturn: q.nextReturn ?? '', contemplationDate: q.contemplationDate ?? '', simulationRef: q.simulationRef, seller: q.seller, notes: q.notes });
 const dateBr = (iso: string | null) => iso ? iso.split('-').reverse().join('/') : '—';
 
 export default function QuotasPanel({ canWrite, startNew, initialClientId }: { canWrite: boolean; startNew: boolean; initialClientId: string }) {
@@ -23,6 +23,8 @@ export default function QuotasPanel({ canWrite, startNew, initialClientId }: { c
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
+  const [team, setTeam] = useState<string[]>([]);
+  useEffect(() => { fetch('/api/admin/crm/team?area=consortium').then(r => r.ok ? r.json() : []).then(setTeam).catch(() => setTeam([])); }, []);
 
   useEffect(() => { fetch('/api/admin/consortium/quotas?history=1').then(r => r.ok ? r.json() : []).then(setHistory).catch(() => setHistory([])); }, [reload]);
   useEffect(() => { fetch('/api/admin/crm/clients').then(r => r.ok ? r.json() : []).then(setClients).catch(() => setClients([])); }, []);
@@ -60,7 +62,7 @@ export default function QuotasPanel({ canWrite, startNew, initialClientId }: { c
     const credit = toCents(form.credit), installment = toCents(form.installment), bid = toCents(form.bid);
     if ([credit, installment, bid].some(value => Number.isNaN(value))) { setMessage('Confira os valores em reais.'); return; }
     if (!form.clientId) { setMessage('Escolha o cliente da cota.'); return; }
-    const ok = await post({ id: form.id || undefined, clientId: form.clientId, administrator: form.administrator, segment: form.segment, plan: form.plan, creditCents: credit, termMonths: form.term ? Number(form.term) : null, installmentCents: installment, bidCents: bid, groupCode: form.groupCode, objective: form.objective, status: form.status, nextReturn: form.nextReturn || null, contemplationDate: form.contemplationDate || null, simulationRef: form.simulationRef, notes: form.notes });
+    const ok = await post({ id: form.id || undefined, clientId: form.clientId, administrator: form.administrator, segment: form.segment, plan: form.plan, creditCents: credit, termMonths: form.term ? Number(form.term) : null, installmentCents: installment, bidCents: bid, groupCode: form.groupCode, objective: form.objective, status: form.status, nextReturn: form.nextReturn || null, contemplationDate: form.contemplationDate || null, simulationRef: form.simulationRef, seller: form.seller, notes: form.notes });
     if (ok) { setForm(null); setMessage(form.id ? 'Cota atualizada.' : 'Cota cadastrada.'); setReload(n => n + 1); }
   }
   async function remove(id: string) {
@@ -105,6 +107,7 @@ export default function QuotasPanel({ canWrite, startNew, initialClientId }: { c
           <label className="adm-field">Data da contemplação<input type="date" value={form.contemplationDate} onChange={e => patch('contemplationDate', e.target.value)}/></label>
           <p className="adm-muted adm-full">Esses dois valores alimentam a previsão das próximas cotas.</p>
         </>}
+        <label className="adm-field">Responsável<select value={form.seller} onChange={e => patch('seller', e.target.value)}><option value="">Sem responsável</option>{[...new Set([...team, ...(form.seller ? [form.seller] : [])])].map(name => <option key={name}>{name}</option>)}</select></label>
         <label className="adm-field">Próximo retorno<input type="date" value={form.nextReturn} onChange={e => patch('nextReturn', e.target.value)}/></label>
         <label className="adm-field">Referência da simulação<input value={form.simulationRef} onChange={e => patch('simulationRef', e.target.value)} maxLength={200} placeholder="Número ou link da simulação"/></label>
         <label className="adm-field adm-full">Objetivo do cliente<input value={form.objective} onChange={e => patch('objective', e.target.value)} maxLength={300} placeholder="Ex.: trocar de carro em 2 anos"/></label>

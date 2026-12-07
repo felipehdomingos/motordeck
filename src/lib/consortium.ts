@@ -6,22 +6,22 @@ import { query } from './postgres';
 export type Quota = {
   id: string; clientId: string; clientName: string; clientPhone: string; administrator: string; segment: string; plan: string;
   creditCents: number | null; termMonths: number | null; installmentCents: number | null; bidCents: number | null; groupCode: string; objective: string;
-  status: string; nextReturn: string | null; contemplationDate: string | null; simulationSource: string; simulationRef: string; notes: string; createdAt: string;
+  status: string; nextReturn: string | null; contemplationDate: string | null; simulationSource: string; simulationRef: string; notes: string; createdAt: string; seller: string;
 };
 type Row = {
   id: string; client_id: string; client_name: string; client_phone: string; administrator: string; segment: string; plan: string;
   credit_cents: string | null; term_months: number | null; installment_cents: string | null; bid_cents: string | null; group_code: string; objective: string;
-  status: string; next_return: string | null; contemplation_date: string | null; simulation_source: string; simulation_ref: string; notes: string; created_at: string;
+  status: string; next_return: string | null; contemplation_date: string | null; simulation_source: string; simulation_ref: string; notes: string; created_at: string; seller: string;
 };
 
 const big = (v: string | null) => v === null ? null : Number(v);
 const toQuota = (r: Row): Quota => ({
   id: r.id, clientId: r.client_id, clientName: r.client_name, clientPhone: r.client_phone, administrator: r.administrator, segment: r.segment, plan: r.plan,
   creditCents: big(r.credit_cents), termMonths: r.term_months, installmentCents: big(r.installment_cents), bidCents: big(r.bid_cents), groupCode: r.group_code, objective: r.objective,
-  status: r.status, nextReturn: r.next_return, contemplationDate: r.contemplation_date, simulationSource: r.simulation_source, simulationRef: r.simulation_ref, notes: r.notes, createdAt: r.created_at,
+  status: r.status, nextReturn: r.next_return, contemplationDate: r.contemplation_date, simulationSource: r.simulation_source, simulationRef: r.simulation_ref, notes: r.notes, createdAt: r.created_at, seller: r.seller,
 });
 const select = `SELECT q.id, q.client_id, c.name AS client_name, c.phone AS client_phone, q.administrator, q.segment, q.plan, q.credit_cents, q.term_months, q.installment_cents,
-  q.bid_cents, q.group_code, q.objective, q.status, to_char(q.next_return, 'YYYY-MM-DD') AS next_return, to_char(q.contemplation_date, 'YYYY-MM-DD') AS contemplation_date, q.simulation_source, q.simulation_ref, q.notes, q.created_at
+  q.bid_cents, q.group_code, q.objective, q.status, to_char(q.next_return, 'YYYY-MM-DD') AS next_return, to_char(q.contemplation_date, 'YYYY-MM-DD') AS contemplation_date, q.simulation_source, q.simulation_ref, q.notes, q.created_at, q.seller
   FROM consortium_quotas q JOIN crm_clients c ON c.id = q.client_id`;
 const like = (q: string) => `%${q.replace(/[\\%_]/g, m => '\\' + m)}%`;
 
@@ -67,9 +67,9 @@ export async function saveQuota(tenantId: string, input: Record<string, unknown>
   const values = [
     clientId, text(input.administrator, 80, 'Administradora') || 'Embracon', segment, text(input.plan, 120, 'Plano'), cents(input.creditCents, 'Valor da carta'),
     term, cents(input.installmentCents, 'Parcela'), cents(input.bidCents, 'Valor do lance'), text(input.groupCode, 40, 'Grupo'), text(input.objective, 300, 'Objetivo'),
-    status, nextReturn, contemplationDate, text(input.simulationRef, 200, 'Referência da simulação'), text(input.notes, 3000, 'Observações'),
+    status, nextReturn, contemplationDate, text(input.simulationRef, 200, 'Referência da simulação'), text(input.notes, 3000, 'Observações'), text(input.seller, 120, 'Responsável'),
   ];
-  const cols = ['client_id', 'administrator', 'segment', 'plan', 'credit_cents', 'term_months', 'installment_cents', 'bid_cents', 'group_code', 'objective', 'status', 'next_return', 'contemplation_date', 'simulation_ref', 'notes'];
+  const cols = ['client_id', 'administrator', 'segment', 'plan', 'credit_cents', 'term_months', 'installment_cents', 'bid_cents', 'group_code', 'objective', 'status', 'next_return', 'contemplation_date', 'simulation_ref', 'notes', 'seller'];
   if (typeof input.id === 'string' && input.id) {
     const rows = await query<{ id: string }>(`UPDATE consortium_quotas SET ${cols.map((c, i) => `${c}=$${i + 3}`).join(', ')}, updated_at=now() WHERE tenant_id=$1 AND id=$2 RETURNING id`, [tenantId, input.id, ...values]);
     if (!rows.length) throw new CrmError('Cota não encontrada.', 404);

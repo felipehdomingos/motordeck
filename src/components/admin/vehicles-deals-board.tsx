@@ -9,8 +9,8 @@ import { dealStages } from '@/lib/deals-format';
 import Drawer from './crm/drawer';
 import KanbanBoard from './kanban-board';
 
-type Form = { id: string; clientId: string; interest: string; stage: string; value: string; nextReturn: string; lostReason: string; notes: string };
-const empty: Form = { id: '', clientId: '', interest: '', stage: 'new', value: '', nextReturn: '', lostReason: '', notes: '' };
+type Form = { id: string; clientId: string; interest: string; stage: string; value: string; nextReturn: string; lostReason: string; seller: string; notes: string };
+const empty: Form = { id: '', clientId: '', interest: '', stage: 'new', value: '', nextReturn: '', lostReason: '', seller: '', notes: '' };
 const columns = Object.entries(dealStages).map(([id, label]) => ({ id, label }));
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 const dateBr = (iso: string) => iso.split('-').reverse().join('/');
@@ -23,6 +23,8 @@ export default function VehicleDealsBoard({ canWrite, initialClientId }: { canWr
   const [busy, setBusy] = useState(false);
 
   const [reload, setReload] = useState(0);
+  const [team, setTeam] = useState<string[]>([]);
+  useEffect(() => { fetch('/api/admin/crm/team?area=vehicles').then(r => r.ok ? r.json() : []).then(setTeam).catch(() => setTeam([])); }, []);
   useEffect(() => {
     fetch('/api/admin/vehicles/deals').then(async response => {
       const data = await response.json();
@@ -55,7 +57,7 @@ export default function VehicleDealsBoard({ canWrite, initialClientId }: { canWr
     const value = toCents(form.value);
     if (Number.isNaN(value)) { setMessage('Confira o valor em reais.'); return; }
     if (!form.clientId) { setMessage('Escolha o cliente.'); return; }
-    if (await post({ id: form.id || undefined, clientId: form.clientId, interest: form.interest, stage: form.stage, valueCents: value, nextReturn: form.nextReturn || null, lostReason: form.lostReason, notes: form.notes })) {
+    if (await post({ id: form.id || undefined, clientId: form.clientId, interest: form.interest, stage: form.stage, valueCents: value, nextReturn: form.nextReturn || null, lostReason: form.lostReason, seller: form.seller, notes: form.notes })) {
       setForm(null); setMessage(form.id ? 'Negociação atualizada.' : 'Negociação criada.'); setReload(n => n + 1);
     }
   }
@@ -65,7 +67,7 @@ export default function VehicleDealsBoard({ canWrite, initialClientId }: { canWr
   }
   function open(id: string) {
     const deal = items?.find(item => item.id === id);
-    if (deal) { setMessage(''); setForm({ id: deal.id, clientId: deal.clientId, interest: deal.interest, stage: deal.stage, value: fromCents(deal.valueCents), nextReturn: deal.nextReturn ?? '', lostReason: deal.lostReason, notes: deal.notes }); }
+    if (deal) { setMessage(''); setForm({ id: deal.id, clientId: deal.clientId, interest: deal.interest, stage: deal.stage, value: fromCents(deal.valueCents), nextReturn: deal.nextReturn ?? '', lostReason: deal.lostReason, seller: deal.seller, notes: deal.notes }); }
   }
   const patch = (key: keyof Form, value: string) => setForm(current => current && { ...current, [key]: value });
 
@@ -87,6 +89,7 @@ export default function VehicleDealsBoard({ canWrite, initialClientId }: { canWr
         <label className="adm-field adm-full">Veículo de interesse<input value={form.interest} onChange={e => patch('interest', e.target.value)} maxLength={160} placeholder="Ex.: Civic 2019 automático"/></label>
         <label className="adm-field">Etapa<select value={form.stage} onChange={e => patch('stage', e.target.value)}>{columns.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
         <label className="adm-field">Valor negociado (R$)<input inputMode="decimal" value={form.value} onChange={e => patch('value', e.target.value)} placeholder="65.000,00"/></label>
+        <label className="adm-field">Responsável<select value={form.seller} onChange={e => patch('seller', e.target.value)}><option value="">Sem responsável</option>{[...new Set([...team, ...(form.seller ? [form.seller] : [])])].map(name => <option key={name}>{name}</option>)}</select></label>
         <label className="adm-field">Próximo retorno<input type="date" value={form.nextReturn} onChange={e => patch('nextReturn', e.target.value)}/></label>
         {form.stage === 'lost' && <label className="adm-field adm-full">Motivo da perda<input value={form.lostReason} onChange={e => patch('lostReason', e.target.value)} maxLength={200}/></label>}
         <label className="adm-field adm-full">Observações<textarea rows={3} value={form.notes} onChange={e => patch('notes', e.target.value)} maxLength={3000}/></label>
