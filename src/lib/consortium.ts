@@ -80,6 +80,12 @@ export async function saveQuota(tenantId: string, input: Record<string, unknown>
   return id;
 }
 
+export async function moveQuota(tenantId: string, id: string, status: unknown) {
+  if (typeof status !== 'string' || !Object.hasOwn(quotaStatuses, status)) throw new CrmError('Etapa inválida.');
+  const rows = await query<{ id: string }>('UPDATE consortium_quotas SET status=$3, updated_at=now() WHERE tenant_id=$1 AND id=$2 RETURNING id', [tenantId, id, status]);
+  if (!rows.length) throw new CrmError('Cota não encontrada.', 404);
+}
+
 export async function deleteQuota(tenantId: string, id: string) {
   const rows = await query<{ id: string }>('DELETE FROM consortium_quotas WHERE tenant_id = $1 AND id = $2 RETURNING id', [tenantId, id]);
   if (!rows.length) throw new CrmError('Cota não encontrada.', 404);

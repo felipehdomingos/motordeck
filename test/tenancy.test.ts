@@ -11,6 +11,10 @@ import { useQueryRunner } from '../src/lib/postgres';
 import { clearTenantCache, findTenantByHost } from '../src/lib/tenant';
 import { deleteVehicle, findPhoto, findPublished, listAdmin, listPublished, storeVehicle } from '../src/lib/vehicle-storage';
 import type { LocalVehicle } from '../src/lib/local-vehicles';
+import { completeTask, loadAgenda, saveTask } from '../src/lib/agenda';
+import { deleteEntry, listEntries, saveEntry, settleEntry } from '../src/lib/finance';
+import { listProposals, saveProposal } from '../src/lib/proposals';
+import { deleteDeal, listDeals, moveDeal, saveDeal } from '../src/lib/deals';
 
 const migrationsDir = fileURLToPath(new URL('../deploy/migrations', import.meta.url));
 const password = 'uma-senha-bem-longa-123';
@@ -56,9 +60,9 @@ describe('multi-cliente', () => {
 
   it('migra os dados existentes para o primeiro cliente e é idempotente', async () => {
     const applied = await runMigrations(migrationDb, migrationsDir, () => undefined);
-    assert.deepEqual(applied, ['002_multitenant.sql', '003_access_codes.sql', '004_code_requests.sql', '005_crm.sql', '006_vehicle_owner.sql', '007_modules_consortium.sql', '008_contemplation.sql', '009_client_address.sql']);
+    assert.deepEqual(applied, ['002_multitenant.sql', '003_access_codes.sql', '004_code_requests.sql', '005_crm.sql', '006_vehicle_owner.sql', '007_modules_consortium.sql', '008_contemplation.sql', '009_client_address.sql', '010_vehicle_deals.sql', '011_proposals_agenda_finance.sql']);
     assert.deepEqual(await runMigrations(migrationDb, migrationsDir, () => undefined), []);
-    assert.equal((await readdir(migrationsDir)).length, 9);
+    assert.equal((await readdir(migrationsDir)).length, 11);
 
     const vehicles = (await db.query<{ tenant_id: string; slug: string }>('SELECT tenant_id, slug FROM vehicles')).rows;
     assert.deepEqual(vehicles, [{ tenant_id: 'mesquiatti', slug: 'local-legado' }]);
@@ -109,6 +113,62 @@ describe('multi-cliente', () => {
     await db.query(`UPDATE tenants SET modules = ARRAY['vehicles','consortium']::text[] WHERE id = 'mesquiatti'`);
     await assert.rejects(db.query(`UPDATE tenants SET modules = ARRAY['outro']::text[] WHERE id = 'mesquiatti'`));
     await db.query(`UPDATE tenants SET modules = ARRAY['vehicles']::text[] WHERE id = 'mesquiatti'`);
+  });
+
+  it('funil de veículos: etapa válida, isolado por cliente da loja e apagado junto com o tenant', async () => {
+    await db.query(`INSERT INTO crm_clients (id, tenant_id, name, phone) VALUES ('cli-deal', 't-a', 'Joao Funil', '11977770001') ON CONFLICT DO NOTHING`);
+    await db.query(`INSERT INTO vehicle_deals (id, tenant_id, client_id, interest, stage) VALUES ('d-1', 't-a', 'cli-deal', 'Civic', 'visit')`);
+    await assert.rejects(db.query(`INSERT INTO vehicle_deals (id, tenant_id, client_id, stage) VALUES ('d-2', 't-a', 'cli-deal', 'inexistente')`));
+    const rows = (await db.query<{ id: string }>(`SELECT id FROM vehicle_deals WHERE tenant_id = 't-b'`)).rows;
+    assert.deepEqual(rows, []);
+  });
+
+  it('financeiro, propostas e agenda: separados por área e com valores válidos', async () => {
+    await db.query(`INSERT INTO crm_clients (id, tenant_id, name, phone) VALUES ('cli-fin', 't-a', 'Ana Financeiro', '11966660001') ON CONFLICT DO NOTHING`);
+    await db.query(`INSERT INTO finance_entries (id, tenant_id, area, kind, description, amount_cents, due_date) VALUES ('f-1', 't-a', 'vehicles', 'payable', 'Aluguel', 150000, '2030-01-10')`);
+    await assert.rejects(db.query(`INSERT INTO finance_entries (id, tenant_id, area, kind, description, amount_cents, due_date) VALUES ('f-2', 't-a', 'vehicles', 'payable', 'Zero', 0, '2030-01-10')`));
+    await assert.rejects(db.query(`INSERT INTO finance_entries (id, tenant_id, area, kind, description, amount_cents, due_date) VALUES ('f-3', 't-a', 'outra', 'payable', 'Área inválida', 100, '2030-01-10')`));
+    await assert.rejects(db.query(`INSERT INTO finance_entries (id, tenant_id, area, kind, description, amount_cents, due_date) VALUES ('f-4', 't-a', 'vehicles', 'outro', 'Tipo inválido', 100, '2030-01-10')`));
+    const own = (await db.query(`SELECT id FROM finance_entries WHERE tenant_id = 't-a' AND area = 'consortium'`)).rows;
+    assert.deepEqual(own, []);
+    await db.query(`INSERT INTO crm_proposals (id, tenant_id, area, client_id, title) VALUES ('p-1', 't-a', 'consortium', 'cli-fin', 'Carta 80 mil')`);
+    await assert.rejects(db.query(`INSERT INTO crm_proposals (id, tenant_id, area, client_id, title, status) VALUES ('p-2', 't-a', 'consortium', 'cli-fin', 'X', 'inexistente')`));
+    await db.query(`INSERT INTO crm_tasks (id, tenant_id, area, client_id, title, due_date) VALUES ('t-1', 't-a', 'vehicles', 'cli-fin', 'Ligar', '2030-01-10')`);
+  });
+
+  it('as consultas do funil, propostas, agenda e financeiro rodam e respeitam área e loja', async () => {
+    const t = 't-a';
+    const dealId = await saveDeal(t, { clientId: 'cli-fin', interest: 'Civic', stage: 'visit', valueCents: 5000000, nextReturn: '2020-01-01' });
+    assert.equal((await listDeals(t)).length >= 1, true);
+    await moveDeal(t, dealId, 'won');
+    assert.equal((await listDeals(t)).find(d => d.id === dealId)?.stage, 'won');
+    await assert.rejects(moveDeal(t, dealId, 'xx'));
+    await assert.rejects(moveDeal('t-b', dealId, 'lost'));
+    await deleteDeal(t, dealId);
+
+    const open = await saveEntry(t, 'vehicles', 'receivable', { description: 'Entrada Civic', amountCents: 200000, dueDate: '2020-01-01', clientId: 'cli-fin' });
+    const list = await listEntries(t, 'vehicles', 'receivable');
+    assert.equal(list.items.find(e => e.id === open)?.status, 'overdue');
+    assert.equal(list.totals.overdue >= 200000, true);
+    assert.deepEqual((await listEntries(t, 'consortium', 'receivable')).items, []);
+    assert.deepEqual((await listEntries(t, 'vehicles', 'payable')).items.map(e => e.description), ['Aluguel']);
+    await settleEntry(t, 'vehicles', open, { paid: true });
+    assert.equal((await listEntries(t, 'vehicles', 'receivable', '', 'paid')).items[0]?.status, 'paid');
+    await assert.rejects(settleEntry(t, 'consortium', open, { paid: false }));
+    await assert.rejects(saveEntry(t, 'vehicles', 'payable', { description: 'x', amountCents: 0, dueDate: '2030-01-01' }));
+    await deleteEntry(t, 'vehicles', open);
+
+    await saveProposal(t, 'vehicles', { clientId: 'cli-fin', title: 'Proposta Civic', status: 'sent', validUntil: '2020-02-01', valueCents: 100 });
+    assert.equal((await listProposals(t, 'vehicles')).length, 1);
+    assert.equal((await listProposals(t, 'consortium')).some(p => p.title === 'Proposta Civic'), false);
+
+    const task = await saveTask(t, 'vehicles', { title: 'Ligar de novo', dueDate: '2020-03-01', clientId: 'cli-fin' });
+    const agenda = await loadAgenda(t, 'vehicles');
+    assert.equal(agenda.items.some(i => i.id === task && i.overdue), true);
+    assert.equal(agenda.items.some(i => i.source === 'proposal'), true);
+    assert.equal((await loadAgenda(t, 'consortium')).items.some(i => i.id === task), false);
+    await completeTask(t, 'vehicles', task);
+    assert.equal((await loadAgenda(t, 'vehicles')).items.some(i => i.id === task), false);
   });
 
   it('guarda o proprietário e os valores internos do CRM sem expô-los no catálogo público', async () => {

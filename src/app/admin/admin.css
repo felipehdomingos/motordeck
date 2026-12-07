@@ -341,3 +341,17 @@ a.adm-choice svg{color:var(--adm-accent);flex:none}
 .adm-owner-gate{max-width:560px;padding:24px;display:flex;flex-direction:column;gap:14px}
 .adm-owner-gate h2{margin:0;font-size:18px}.adm-owner-gate p{margin:0}
 .adm-owner-gate-actions{display:flex;flex-wrap:wrap;gap:10px}
+
+/* Quadro de etapas (funil) */
+.adm-board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(240px,1fr);gap:12px;overflow-x:auto;padding-bottom:8px}
+.adm-board-col{background:var(--adm-soft);border:1px solid var(--adm-line);border-radius:12px;padding:10px;min-height:160px;display:flex;flex-direction:column;gap:8px}
+.adm-board-col.is-over{outline:2px solid var(--adm-accent)}
+.adm-board-col h3{margin:0;font-size:13px;display:flex;justify-content:space-between;gap:8px}
+.adm-board-col h3 span{color:var(--adm-muted);font-weight:600}
+.adm-board-col ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.adm-board-card{background:var(--adm-card, #fff);border:1px solid var(--adm-line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:4px;cursor:grab;min-width:0}
+.adm-board-card small{color:var(--adm-muted);font-size:12px;overflow-wrap:anywhere}
+.adm-board-card .adm-select{margin-top:4px;font-size:12px}
+.adm-board-empty{font-size:12px;margin:0}
+
+.adm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

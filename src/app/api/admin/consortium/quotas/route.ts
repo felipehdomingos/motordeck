@@ -1,4 +1,4 @@
-import { contemplationHistory, deleteQuota, getQuota, listQuotas, saveQuota } from '@/lib/consortium';
+import { contemplationHistory, deleteQuota, getQuota, listQuotas, moveQuota, saveQuota } from '@/lib/consortium';
 import { crmFailure, crmGuard, crmReply } from '@/lib/crm-api';
 
 export async function GET(request: Request) {
@@ -20,6 +20,7 @@ export async function POST(request: Request) {
   if (!body) return crmReply({ message: 'Dados inválidos.' }, 400);
   try {
     if (body.action === 'delete' && typeof body.id === 'string') { await deleteQuota(guard.tenantId, body.id); return crmReply({ ok: true }); }
+    if (body.action === 'move' && typeof body.id === 'string') { await moveQuota(guard.tenantId, body.id, body.status); return crmReply({ ok: true }); }
     return crmReply({ id: await saveQuota(guard.tenantId, body) });
   } catch (error) { return crmFailure(error); }
 }

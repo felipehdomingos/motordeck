@@ -1,0 +1,11 @@
+import { headers } from 'next/headers';
+import FinancePanel from '@/components/admin/finance-panel';
+import PageHeader from '@/components/admin/page-header';
+import { hasPermission } from '@/lib/admin-access';
+import { pageGuard } from '@/lib/module-access';
+
+export default async function Page() {
+  const { session } = await pageGuard(await headers(), { module: 'vehicles', permission: 'finance:read' });
+  return <><PageHeader title="Contas a pagar de Veículos" text="Lançamentos, vencimentos e baixas desta área, separados dos de outras áreas."/>
+    <FinancePanel area="vehicles" kind="payable" canWrite={hasPermission(session, 'finance:write')}/></>;
+}
