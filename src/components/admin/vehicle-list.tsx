@@ -33,7 +33,7 @@ export function VehicleList({ canWrite, canDelete, saved }: { canWrite: boolean;
     if (filter === 'publicados' && !(status === 'Publicado' || status === 'Reservado')) return false;
     if (filter === 'rascunhos' && status !== 'Rascunho') return false;
     if (filter === 'vendidos' && status !== 'Vendido') return false;
-    const text = `${v.brand} ${v.model} ${v.version} ${v.plate}`.toLowerCase();
+    const text = `${v.brand} ${v.model} ${v.version} ${v.plate} ${v.ownerName ?? ''}`.toLowerCase();
     return text.includes(search.trim().toLowerCase());
   }), [items, filter, search]);
 
@@ -48,7 +48,7 @@ export function VehicleList({ canWrite, canDelete, saved }: { canWrite: boolean;
   return <div className="adm-stack">
     {saved && <p className="adm-note" role="status">{saved === 'rascunho' ? 'Rascunho salvo.' : 'Veículo publicado no catálogo.'}</p>}
     <div className="adm-toolbar">
-      <label className="adm-search"><Search size={17}/><input type="search" placeholder="Buscar por marca, modelo ou placa" value={search} onChange={event => setSearch(event.target.value)} aria-label="Buscar veículo"/></label>
+      <label className="adm-search"><Search size={17}/><input type="search" placeholder="Buscar por marca, modelo, placa ou proprietário" value={search} onChange={event => setSearch(event.target.value)} aria-label="Buscar veículo"/></label>
       <div className="adm-tabs" role="group" aria-label="Filtrar por situação">{filters.map(item => <button key={item.id} type="button" className={filter === item.id ? 'is-on' : ''} aria-pressed={filter === item.id} onClick={() => setFilter(item.id)}>{item.label}</button>)}</div>
     </div>
     {error && <p className="adm-note adm-note-warn" role="alert">{error}</p>}
@@ -58,7 +58,7 @@ export function VehicleList({ canWrite, canDelete, saved }: { canWrite: boolean;
     <ul className="adm-vlist">
       {shown.map(v => <li key={v.slug} className="adm-vrow">
         {v.images[0] ? <img src={v.images[0]} alt="" /> : <span className="adm-vthumb"><CarFront size={24}/></span>}
-        <div className="adm-vinfo"><strong>{v.brand} {v.model}</strong><span>{v.version} · {v.manufactureYear}/{v.year}</span><b>{v.price ? money(v.price) : 'Sem preço'}</b></div>
+        <div className="adm-vinfo"><strong>{v.brand} {v.model}</strong><span>{v.version} · {v.manufactureYear}/{v.year}{v.ownerName ? ` · ${v.ownerName}` : ''}</span><b>{v.price ? money(v.price) : 'Sem preço'}</b></div>
         <span className={`adm-badge adm-badge-${statusOf(v).toLowerCase()}`}>{statusOf(v)}</span>
         <div className="adm-vactions">
           {!v.draft && v.status !== 'Vendido' && <Link href={`/veiculos/novo/${v.slug}`} className="adm-icon-btn" title="Ver no site" aria-label={`Ver ${v.model} no site`}><Eye size={17}/></Link>}

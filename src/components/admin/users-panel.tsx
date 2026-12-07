@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Mail, UserPlus, UserX } from 'lucide-react';
 import InviteCard, { type InviteInfo } from '@/components/invite-card';
 
-type Permission = 'vehicles:read' | 'vehicles:write' | 'vehicles:delete' | 'plate:lookup' | 'users:manage';
+type Permission = 'vehicles:read' | 'vehicles:write' | 'vehicles:delete' | 'plate:lookup' | 'crm:read' | 'crm:write' | 'consortium:read' | 'consortium:write' | 'users:manage';
 type User = { id: string; username: string; email: string; name: string; role: string; permissions: Permission[]; active: boolean; pending: boolean };
 type Invite = InviteInfo & { sent: boolean };
 
@@ -13,12 +13,16 @@ const permissionOptions: { id: Permission; label: string; text: string }[] = [
   { id: 'vehicles:write', label: 'Criar e editar veículos', text: 'Cadastrar novos carros e alterar anúncios.' },
   { id: 'vehicles:delete', label: 'Excluir veículos', text: 'Remover carros do catálogo.' },
   { id: 'plate:lookup', label: 'Consultar placa', text: 'Preencher o cadastro pela placa.' },
+  { id: 'crm:read', label: 'Ver CRM', text: 'Abrir clientes e veículos de clientes.' },
+  { id: 'crm:write', label: 'Editar CRM', text: 'Cadastrar e alterar clientes e seus veículos.' },
+  { id: 'consortium:read', label: 'Ver consórcio', text: 'Abrir cotas e o painel de consórcio.' },
+  { id: 'consortium:write', label: 'Editar consórcio', text: 'Cadastrar e alterar cotas e simulações.' },
   { id: 'users:manage', label: 'Gerenciar acessos', text: 'Convidar pessoas e desativar acessos.' },
 ];
 const permissionLabel = Object.fromEntries(permissionOptions.map(option => [option.id, option.label])) as Record<Permission, string>;
 const roles: { id: string; label: string; text: string; permissions: Permission[] }[] = [
-  { id: 'admin', label: 'Administrador', text: 'Tudo, inclusive gerenciar acessos.', permissions: ['vehicles:read', 'vehicles:write', 'vehicles:delete', 'plate:lookup', 'users:manage'] },
-  { id: 'editor', label: 'Editor', text: 'Cadastra e edita veículos.', permissions: ['vehicles:read', 'vehicles:write', 'plate:lookup'] },
+  { id: 'admin', label: 'Administrador', text: 'Tudo, inclusive gerenciar acessos.', permissions: ['vehicles:read', 'vehicles:write', 'vehicles:delete', 'plate:lookup', 'crm:read', 'crm:write', 'consortium:read', 'consortium:write', 'users:manage'] },
+  { id: 'editor', label: 'Editor', text: 'Cadastra e edita veículos.', permissions: ['vehicles:read', 'vehicles:write', 'plate:lookup', 'crm:read', 'crm:write', 'consortium:read', 'consortium:write'] },
   { id: 'viewer', label: 'Visualizador', text: 'Só consulta o estoque.', permissions: ['vehicles:read'] },
 ];
 const roleName = (id: string) => ({ owner: 'Proprietário', admin: 'Administrador', editor: 'Editor', viewer: 'Visualizador' } as Record<string, string>)[id] ?? id;

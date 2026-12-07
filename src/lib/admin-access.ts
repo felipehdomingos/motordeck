@@ -13,7 +13,7 @@ export const accessCodeTtlHours = 0.25;
 export const accessCodeMaxAttempts = 5;
 // Hash que nunca confere com senha alguma: o usuário convidado só entra depois de definir a senha.
 export const pendingPasswordHash = '!';
-export const adminPermissions = ['vehicles:read', 'vehicles:write', 'vehicles:delete', 'plate:lookup', 'users:manage'] as const;
+export const adminPermissions = ['vehicles:read', 'vehicles:write', 'vehicles:delete', 'plate:lookup', 'crm:read', 'crm:write', 'consortium:read', 'consortium:write', 'users:manage'] as const;
 export type AdminPermission = typeof adminPermissions[number];
 export type AdminSession = { id: string; tenantId: string | null; username: string; email: string; name: string; role: string; permissions: AdminPermission[] };
 type AdminRow = { id: string; tenant_id: string | null; username: string; email: string; name: string; role: string; permissions: unknown; password_hash: string };

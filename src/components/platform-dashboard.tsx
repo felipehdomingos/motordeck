@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import { Building2, Globe, LogOut, Mail, Pause, Play, Plus } from 'lucide-react';
+import { moduleIds, modules as catalog, type ModuleId } from '@/lib/modules';
 import InviteCard, { type InviteInfo } from '@/components/invite-card';
 
-type Tenant = { id: string; slug: string; name: string; status: 'active' | 'suspended'; domains: string[]; admins: number; pending_admins: number; vehicles: number };
+type Tenant = { id: string; slug: string; name: string; status: 'active' | 'suspended'; modules: ModuleId[]; domains: string[]; admins: number; pending_admins: number; vehicles: number };
 type Invite = InviteInfo & { sent: boolean; email: string };
 const emptyForm = { name: '', slug: '', host: '', adminName: '', adminEmail: '' };
+const defaultModules: ModuleId[] = ['vehicles'];
 
 async function call(url: string, method: string, body?: unknown) {
   const response = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
@@ -18,6 +20,7 @@ async function call(url: string, method: string, body?: unknown) {
 export default function PlatformDashboard({ userName }: { userName: string }) {
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [form, setForm] = useState(emptyForm);
+  const [newModules, setNewModules] = useState<ModuleId[]>(defaultModules);
   const [message, setMessage] = useState('');
   const [invite, setInvite] = useState<InviteInfo | null>(null);
   const [busy, setBusy] = useState(false);
@@ -37,7 +40,7 @@ export default function PlatformDashboard({ userName }: { userName: string }) {
     if (invite.sent) setMessage(`Convite enviado para ${invite.email}.`);
     else { setMessage(`E-mail não configurado. Envie o link ou o código para ${invite.email}:`); setInvite({ url: invite.url, code: invite.code, activateUrl: invite.activateUrl, startUrl: invite.startUrl }); }
   }
-  const create = () => run(async () => { report((await call('/api/platform/tenants', 'POST', form)).invite); setForm(emptyForm); });
+  const create = () => run(async () => { report((await call('/api/platform/tenants', 'POST', { ...form, modules: newModules })).invite); setForm(emptyForm); setNewModules(defaultModules); });
   const resend = (tenant: Tenant) => {
     let body: { adminName: string; adminEmail: string } | undefined;
     if (tenant.admins === 0) {
@@ -48,6 +51,7 @@ export default function PlatformDashboard({ userName }: { userName: string }) {
     }
     run(async () => report((await call(`/api/platform/tenants/${tenant.id}/invite`, 'POST', body)).invite));
   };
+  const toggleModule = (tenant: Tenant, id: ModuleId) => run(async () => { await call(`/api/platform/tenants/${tenant.id}`, 'PATCH', { modules: tenant.modules.includes(id) ? tenant.modules.filter(item => item !== id) : [...tenant.modules, id] }); });
   const toggle = (tenant: Tenant) => run(async () => { await call(`/api/platform/tenants/${tenant.id}`, 'PATCH', { status: tenant.status === 'active' ? 'suspended' : 'active' }); });
   const addDomain = (tenant: Tenant) => { const host = prompt('Novo domínio para este cliente (ex.: loja.motordeck.com.br):'); if (host) run(async () => { await call(`/api/platform/tenants/${tenant.id}/domains`, 'POST', { host }); }); };
   async function logout() { await call('/api/platform/logout', 'POST').catch(() => undefined); window.location.assign('/plataforma/login'); }
@@ -62,12 +66,18 @@ export default function PlatformDashboard({ userName }: { userName: string }) {
         <label>Administrador (nome)<input value={form.adminName} onChange={set('adminName')}/></label>
         <label>Administrador (e-mail)<input type="email" value={form.adminEmail} onChange={set('adminEmail')}/></label>
       </div>
+      <fieldset className="platform-modules"><legend>Módulos contratados</legend>
+        {moduleIds.map(id => <label key={id}><input type="checkbox" checked={newModules.includes(id)} onChange={() => setNewModules(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id])}/> <strong>{catalog[id].label}</strong> <span>{catalog[id].text}</span></label>)}
+      </fieldset>
       <button className="button" type="button" disabled={busy} onClick={create}><Building2 size={17}/> Criar cliente e convidar</button>
     </section>
     {message && <p className="admin-message" role="status">{message}</p>}
     {invite && <InviteCard invite={invite} onError={setMessage}/>}
     <section className="platform-list">{tenants.map(tenant => <article className="platform-row" key={tenant.id}>
       <div><strong>{tenant.name}</strong><span>{tenant.domains.length ? tenant.domains.join(' · ') : 'sem domínio'}</span><small>{tenant.vehicles} veículo(s) · {tenant.admins} usuário(s){tenant.pending_admins ? ` · ${tenant.pending_admins} convite(s) pendente(s)` : ''}</small></div>
+      <div className="platform-modules platform-modules-row" role="group" aria-label={`Módulos de ${tenant.name}`}>
+        {moduleIds.map(id => <label key={id} title={catalog[id].text}><input type="checkbox" disabled={busy} checked={tenant.modules.includes(id)} onChange={() => toggleModule(tenant, id)}/> {catalog[id].label}</label>)}
+      </div>
       <small className={tenant.status === 'active' ? 'platform-on' : 'platform-off'}>{tenant.status === 'active' ? 'Ativo' : 'Suspenso'}</small>
       <div className="platform-actions">
         <button type="button" disabled={busy} onClick={() => resend(tenant)} title="Reenviar convite do administrador"><Mail size={16}/></button>

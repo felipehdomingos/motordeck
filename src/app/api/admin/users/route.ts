@@ -6,7 +6,7 @@ import { query } from '@/lib/postgres';
 import { getTenant } from '@/lib/tenant';
 
 const allowedRoles = ['admin', 'editor', 'viewer'];
-const allowedPermissions = new Set<AdminPermission>(['vehicles:read', 'vehicles:write', 'vehicles:delete', 'plate:lookup', 'users:manage']);
+const allowedPermissions = new Set<AdminPermission>(['vehicles:read', 'vehicles:write', 'vehicles:delete', 'plate:lookup', 'crm:read', 'crm:write', 'consortium:read', 'consortium:write', 'users:manage']);
 const error = (message: string, status = 400) => Response.json({ message }, { status, headers: { 'Cache-Control': 'private, no-store' } });
 
 async function manager(request: Request, write = false) {

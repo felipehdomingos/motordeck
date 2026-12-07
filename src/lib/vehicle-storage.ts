@@ -5,6 +5,8 @@ import { query } from './postgres';
 export type PublishedVehicle = Vehicle & { manufactureYear: number };
 type Details = Omit<LocalVehicle, 'slug' | 'images' | 'draft' | 'createdAt' | 'local'>;
 type Row = { slug: string; details: Details; draft: boolean; images: string[]; photo_count: number; created_at: string };
+type AdminRow = Row & { owner_id: string | null; owner_name: string | null; kind: string; owner_price: string | null; minimum_price: string | null };
+const numberOrNull = (value: string | null) => value === null ? null : Number(value);
 
 export const validSlug = (slug: string) => /^local-[a-z0-9-]{1,60}$/.test(slug);
 const table = 'vehicles';
@@ -45,14 +47,22 @@ export async function findPhoto(tenantId: string, slug: string, position: string
 }
 
 export async function listAdmin(tenantId: string) {
-  const rows = await query<Row>(`SELECT slug, details, draft, images, created_at FROM ${table} WHERE tenant_id = $1 ORDER BY created_at DESC, slug ASC`, [tenantId]);
-  return rows.map(({ slug, details, draft, images, created_at }): LocalVehicle =>
-    ({ ...details, slug, draft, images, createdAt: created_at, local: true }));
+  const rows = await query<AdminRow>(
+    `SELECT v.slug, v.details, v.draft, v.images, v.created_at, v.owner_id, c.name AS owner_name, v.kind, v.owner_price, v.minimum_price
+       FROM ${table} v LEFT JOIN crm_clients c ON c.id = v.owner_id WHERE v.tenant_id = $1 ORDER BY v.created_at DESC, v.slug ASC`, [tenantId]);
+  return rows.map(({ slug, details, draft, images, created_at, owner_id, owner_name, kind, owner_price, minimum_price }): LocalVehicle =>
+    ({ ...details, slug, draft, images, createdAt: created_at, local: true, ownerId: owner_id, ownerName: owner_name, kind, ownerPrice: numberOrNull(owner_price), minimumPrice: numberOrNull(minimum_price) }));
 }
 
 export async function storeVehicle(tenantId: string, record: LocalVehicle, imported: boolean) {
   const { slug, images, draft } = record;
+  const ownerId = record.ownerId || null;
+  const kind = record.kind || 'owned';
+  const ownerPrice = record.ownerPrice ?? null;
+  const minimumPrice = record.minimumPrice ?? null;
   const details: Partial<LocalVehicle> = { ...record };
+  // Dados internos do CRM ficam em colunas próprias, nunca no JSON que alimenta o site.
+  delete details.ownerId; delete details.ownerName; delete details.kind; delete details.ownerPrice; delete details.minimumPrice;
   delete details.slug;
   delete details.images;
   delete details.draft;
@@ -61,16 +71,17 @@ export async function storeVehicle(tenantId: string, record: LocalVehicle, impor
 
   if (imported) {
     await query(
-      `INSERT INTO ${table} (tenant_id, slug, details, draft, images, created_at) VALUES ($6, $1, $2::jsonb, $3, $4::text[], $5) ON CONFLICT (tenant_id, slug) DO NOTHING`,
-      [slug, JSON.stringify(details), draft, images, record.createdAt, tenantId],
+      `INSERT INTO ${table} (tenant_id, slug, details, draft, images, created_at, owner_id, kind, owner_price, minimum_price) VALUES ($6, $1, $2::jsonb, $3, $4::text[], $5, $7, $8, $9, $10) ON CONFLICT (tenant_id, slug) DO NOTHING`,
+      [slug, JSON.stringify(details), draft, images, record.createdAt, tenantId, ownerId, kind, ownerPrice, minimumPrice],
     );
     return;
   }
 
   await query(
-    `INSERT INTO ${table} (tenant_id, slug, details, draft, images) VALUES ($5, $1, $2::jsonb, $3, $4::text[])
-     ON CONFLICT (tenant_id, slug) DO UPDATE SET details = EXCLUDED.details, draft = EXCLUDED.draft, images = EXCLUDED.images`,
-    [slug, JSON.stringify(details), draft, images, tenantId],
+    `INSERT INTO ${table} (tenant_id, slug, details, draft, images, owner_id, kind, owner_price, minimum_price) VALUES ($5, $1, $2::jsonb, $3, $4::text[], $6, $7, $8, $9)
+     ON CONFLICT (tenant_id, slug) DO UPDATE SET details = EXCLUDED.details, draft = EXCLUDED.draft, images = EXCLUDED.images,
+       owner_id = EXCLUDED.owner_id, kind = EXCLUDED.kind, owner_price = EXCLUDED.owner_price, minimum_price = EXCLUDED.minimum_price`,
+    [slug, JSON.stringify(details), draft, images, tenantId, ownerId, kind, ownerPrice, minimumPrice],
   );
 }
 

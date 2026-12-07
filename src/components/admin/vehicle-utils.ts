@@ -1,7 +1,7 @@
 import type { LocalVehicle } from '@/lib/local-vehicles';
 
-export type VehicleFields = {plate:string; brand:string; model:string; version:string; manufactureYear:string; modelYear:string; transmission:string; fuel:string; fipe:string; fipeCode:string; fipeReference:string; mileage:string; price:string; color:string; type:string; notes:string; images:string[]; status:string};
-export const blank:VehicleFields={plate:'',brand:'',model:'',version:'',manufactureYear:'',modelYear:'',transmission:'',fuel:'',fipe:'',fipeCode:'',fipeReference:'',mileage:'',price:'',color:'',type:'',notes:'',images:[],status:'Disponível'};
+export type VehicleFields = {plate:string; brand:string; model:string; version:string; manufactureYear:string; modelYear:string; transmission:string; fuel:string; fipe:string; fipeCode:string; fipeReference:string; mileage:string; price:string; color:string; type:string; notes:string; ownerId:string; kind:string; ownerPrice:string; minimumPrice:string; images:string[]; status:string};
+export const blank:VehicleFields={plate:'',brand:'',model:'',version:'',manufactureYear:'',modelYear:'',transmission:'',fuel:'',fipe:'',fipeCode:'',fipeReference:'',mileage:'',price:'',color:'',type:'',notes:'',images:[],status:'Disponível',ownerId:'',kind:'owned',ownerPrice:'',minimumPrice:''};
 export function parseConsultationText(text:string): Partial<VehicleFields> {
  const t=text.replace(/\r/g,'').replace(/\u00a0/g,' ');
  const out:Partial<VehicleFields>={};

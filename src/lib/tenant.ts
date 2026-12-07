@@ -1,7 +1,7 @@
 import { splitDomains } from './host-routing';
 import { query } from './postgres';
 
-export type Tenant = { id: string; slug: string; name: string; status: 'active' | 'suspended'; settings: Record<string, unknown> };
+export type Tenant = { id: string; slug: string; name: string; status: 'active' | 'suspended'; settings: Record<string, unknown>; modules: string[] };
 
 const ttlMs = 60_000;
 const cache = new Map<string, { at: number; tenant: Tenant | null }>();
@@ -24,7 +24,7 @@ export async function findTenantByHost(rawHost: string | null | undefined): Prom
   const base = host.replace(/^(www|admin)\./, '');
   const candidates = base !== host && splitDomains().includes(base) ? [host, base] : [host];
   const [row] = await query<Tenant>(
-    `SELECT t.id, t.slug, t.name, t.status, t.settings
+    `SELECT t.id, t.slug, t.name, t.status, t.settings, t.modules
      FROM tenant_domains d JOIN tenants t ON t.id = d.tenant_id
      WHERE d.host = ANY($1::text[]) AND t.status = 'active'
      ORDER BY (d.host = $2) DESC LIMIT 1`,
@@ -38,6 +38,6 @@ export async function getTenant(headers: Headers) {
   const tenant = await findTenantByHost(headers.get('host'));
   if (tenant || process.env.NODE_ENV !== 'development') return tenant;
   // Só em desenvolvimento local (127.0.0.1): usa o tenant inicial para não exigir um domínio cadastrado.
-  const [fallback] = await query<Tenant>(`SELECT id, slug, name, status, settings FROM tenants WHERE slug = $1 AND status = 'active'`, [process.env.DEV_TENANT_SLUG || 'mesquiatti']);
+  const [fallback] = await query<Tenant>(`SELECT id, slug, name, status, settings, modules FROM tenants WHERE slug = $1 AND status = 'active'`, [process.env.DEV_TENANT_SLUG || 'mesquiatti']);
   return fallback;
 }

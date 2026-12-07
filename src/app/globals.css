@@ -212,3 +212,12 @@ footer .footer-identity .location {justify-content:center;}
 .topbar .topbar-login{display:inline-flex;align-items:center;gap:7px;padding:5px 13px;border:1px solid #3a4854;border-radius:999px;color:#e6eef4;font-size:11px;font-weight:700;letter-spacing:.02em;transition:background .15s,border-color .15s}
 .topbar .topbar-login:hover{background:var(--cyan);border-color:var(--cyan);color:#07191f}
 @media(max-width:700px){.topbar-right{gap:10px}.topbar .topbar-login{font-size:10px;padding:4px 10px}}
+.platform-modules{border:1px solid var(--line);border-radius:6px;padding:12px 14px;margin:16px 0 0;display:flex;flex-direction:column;gap:9px;min-width:0}
+.platform-modules legend{font-size:12px;font-weight:700;padding:0 6px}
+.platform-modules label{flex-direction:row;align-items:center;gap:8px;font-size:13px;font-weight:500;cursor:pointer}
+.platform-modules label strong{display:inline;font-size:13px}
+.platform-modules label span{color:#5b6b76;font-size:12px}
+.platform-modules input{width:16px;height:16px;accent-color:#0b7d96}
+.platform-modules-row{flex-direction:row;flex-wrap:wrap;gap:6px 14px;border:0;padding:0;margin:0;flex:none}
+.platform-modules-row label{font-size:12px;font-weight:700}
+.platform-row{flex-wrap:wrap}

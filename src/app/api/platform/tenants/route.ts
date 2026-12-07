@@ -1,3 +1,4 @@
+import { cleanModules } from '@/lib/modules';
 import { createTenantWithAdmin, listTenants, normalizeDomain, validDomain, validTenantSlug } from '@/lib/platform';
 import { platformError, platformJson, readJson, requirePlatform, text } from '@/lib/platform-api';
 import { deliverInvite } from '@/lib/platform-invite';
@@ -22,7 +23,7 @@ export async function POST(request: Request) {
   if (!validDomain(host)) return platformError('Domínio inválido. Exemplo: loja.seudominio.com.br');
   if (adminName.length < 2 || !/^\S+@\S+\.\S+$/.test(adminEmail)) return platformError('Informe o nome e o e-mail do administrador do cliente.');
   try {
-    const { tenantId } = await createTenantWithAdmin({ slug, name, host, adminName, adminEmail });
+    const { tenantId } = await createTenantWithAdmin({ slug, name, host, adminName, adminEmail, modules: cleanModules(body?.modules ?? ['vehicles']) });
     return platformJson({ id: tenantId, invite: await deliverInvite(tenantId) }, 201);
   } catch {
     return platformError('Não foi possível criar o cliente. O identificador ou o domínio já existe.', 409);

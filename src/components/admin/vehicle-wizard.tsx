@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Camera, Check, FileImage, Save, Search, Trash2, WandSparkles } from 'lucide-react';
 import type { LocalVehicle } from '@/lib/local-vehicles';
 import { money } from '@/lib/data';
+import type { CrmClient } from '@/lib/crm';
+import { formatPhone, vehicleKinds } from '@/lib/crm-format';
 import { normalizePlate, pickFipeVersion, type PlateLookup } from '@/lib/plate-lookup';
 import { blank, loadOCR, numeric, parseConsultationText, prepareImage, saveRecord, validate, vehiclesRequest, type VehicleFields } from './vehicle-utils';
 
@@ -18,12 +20,12 @@ const steps = [
   { id: 'revisao', label: 'Revisar', title: 'Revise e publique', text: 'Confira o resumo. Você pode publicar agora ou salvar como rascunho.' },
 ] as const;
 
-const toForm = (v: LocalVehicle): VehicleFields => ({ plate: v.plate, brand: v.brand, model: v.model, version: v.version, manufactureYear: String(v.manufactureYear || ''), modelYear: String(v.year || ''), transmission: v.transmission, fuel: v.fuel, fipe: String(v.fipe || ''), fipeCode: v.fipeCode || '', fipeReference: v.fipeReference || '', mileage: String(v.mileage || ''), price: String(v.price || ''), color: v.color, type: v.type, notes: v.notes, images: v.images, status: v.status });
+const toForm = (v: LocalVehicle): VehicleFields => ({ plate: v.plate, brand: v.brand, model: v.model, version: v.version, manufactureYear: String(v.manufactureYear || ''), modelYear: String(v.year || ''), transmission: v.transmission, fuel: v.fuel, fipe: String(v.fipe || ''), fipeCode: v.fipeCode || '', fipeReference: v.fipeReference || '', mileage: String(v.mileage || ''), price: String(v.price || ''), color: v.color, type: v.type, notes: v.notes, images: v.images, status: v.status, ownerId: v.ownerId ?? '', kind: v.kind || 'owned', ownerPrice: v.ownerPrice == null ? '' : String(v.ownerPrice), minimumPrice: v.minimumPrice == null ? '' : String(v.minimumPrice) });
 
-export default function VehicleWizard({ slug, plateLookupEnabled }: { slug?: string; plateLookupEnabled: boolean }) {
+export default function VehicleWizard({ slug, plateLookupEnabled, crmEnabled = false, initialOwnerId = '', requireClient = false }: { slug?: string; plateLookupEnabled: boolean; crmEnabled?: boolean; initialOwnerId?: string; requireClient?: boolean }) {
   const router = useRouter();
   const [step, setStep] = useState(0);
-  const [form, setForm] = useState<VehicleFields>(blank);
+  const [form, setForm] = useState<VehicleFields>(() => ({ ...blank, ownerId: initialOwnerId }));
   const [original, setOriginal] = useState<LocalVehicle | null>(null);
   const [loading, setLoading] = useState(Boolean(slug));
   const [busy, setBusy] = useState(false);
@@ -33,6 +35,11 @@ export default function VehicleWizard({ slug, plateLookupEnabled }: { slug?: str
   const [ocrFile, setOcrFile] = useState<File | null>(null);
   const [ocrPreview, setOcrPreview] = useState('');
   const [raw, setRaw] = useState('');
+  const [owners, setOwners] = useState<CrmClient[]>([]);
+  // Veículo novo começa pelo cliente (ou por "estoque próprio"). Editar um veículo existente não passa por aqui.
+  const [ownerChosen, setOwnerChosen] = useState(Boolean(slug) || !requireClient || Boolean(initialOwnerId));
+  const [pickedOwner, setPickedOwner] = useState('');
+  const [ownersLoaded, setOwnersLoaded] = useState(false);
   const newSlug = useRef<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -52,6 +59,10 @@ export default function VehicleWizard({ slug, plateLookupEnabled }: { slug?: str
   }, [slug]);
 
   useEffect(() => { heading.current?.focus(); }, [step]);
+  useEffect(() => {
+    if (!crmEnabled) return;
+    fetch('/api/admin/crm/clients').then(response => response.ok ? response.json() : []).then(setOwners).catch(() => setOwners([])).finally(() => setOwnersLoaded(true));
+  }, [crmEnabled]);
 
   const patch = (key: keyof VehicleFields, value: VehicleFields[keyof VehicleFields]) => setForm(current => ({ ...current, [key]: value }));
   const go = (index: number) => { setMessage(''); setStep(index); window.scrollTo({ top: 0, behavior: 'smooth' }); };
@@ -120,7 +131,7 @@ export default function VehicleWizard({ slug, plateLookupEnabled }: { slug?: str
     if (!form.brand.trim() || !form.model.trim()) { setMessage('Informe pelo menos a marca e o modelo.'); go(1); return; }
     if (!draft && !validate(form)) { setMessage('Para publicar, falta preencher o que está marcado na revisão.'); return; }
     const id = original?.slug || slug || (newSlug.current ??= 'local-' + crypto.randomUUID());
-    const record: LocalVehicle = { slug: id, local: true, plate: form.plate, brand: form.brand, model: form.model, version: form.version || form.model, year: Number(form.modelYear) || Number(form.manufactureYear) || 0, manufactureYear: Number(form.manufactureYear) || 0, mileage: numeric(form.mileage), price: numeric(form.price), transmission: form.transmission || 'Sob consulta', fuel: form.fuel || 'Sob consulta', type: form.type, status: form.status, featured: false, images: form.images, notes: form.notes, color: form.color || 'Sob consulta', fipe: numeric(form.fipe), fipeCode: form.fipeCode, fipeReference: form.fipeReference, draft, createdAt: original?.createdAt || new Date().toISOString() };
+    const record: LocalVehicle = { slug: id, local: true, plate: form.plate, brand: form.brand, model: form.model, version: form.version || form.model, year: Number(form.modelYear) || Number(form.manufactureYear) || 0, manufactureYear: Number(form.manufactureYear) || 0, mileage: numeric(form.mileage), price: numeric(form.price), transmission: form.transmission || 'Sob consulta', fuel: form.fuel || 'Sob consulta', type: form.type, status: form.status, featured: false, images: form.images, notes: form.notes, color: form.color || 'Sob consulta', fipe: numeric(form.fipe), fipeCode: form.fipeCode, fipeReference: form.fipeReference, ownerId: form.ownerId || null, kind: form.kind || 'owned', ownerPrice: numeric(form.ownerPrice) || null, minimumPrice: numeric(form.minimumPrice) || null, draft, createdAt: original?.createdAt || new Date().toISOString() };
     setBusy(true); setMessage('');
     try {
       await saveRecord(record);
@@ -145,6 +156,21 @@ export default function VehicleWizard({ slug, plateLookupEnabled }: { slug?: str
   if (slug && !original) return <div className="adm-card"><p role="alert">{message || 'Veículo não encontrado.'}</p><Link className="adm-btn" href="/admin/veiculos">Voltar para a lista</Link></div>;
 
   const current = steps[step];
+  if (!ownerChosen) return <section className="adm-card adm-owner-gate" aria-labelledby="owner-gate-title">
+    <h2 id="owner-gate-title">De quem é este veículo?</h2>
+    <p className="adm-muted">Todo veículo novo fica ligado a um cliente. Escolha o cliente para continuar.</p>
+    {!(ownersLoaded || !crmEnabled) ? <p className="adm-muted">Carregando clientes...</p> : !crmEnabled ? <>
+      <p className="adm-note" role="status">Seu usuário não tem acesso ao cadastro de clientes. Peça ao administrador para liberar &quot;Ver CRM&quot; no seu acesso.</p>
+      <button type="button" className="adm-link-btn" onClick={() => { patch('kind', 'owned'); setOwnerChosen(true); }}>É um veículo do estoque próprio, sem cliente</button>
+    </> : <>
+      <label className="adm-field">Cliente<select value={pickedOwner} onChange={event => setPickedOwner(event.target.value)}><option value="">Escolha um cliente...</option>{owners.map(owner => <option key={owner.id} value={owner.id}>{owner.name}</option>)}</select></label>
+      <div className="adm-owner-gate-actions">
+        <button type="button" className="adm-btn" disabled={!pickedOwner} onClick={() => { patch('ownerId', pickedOwner); setOwnerChosen(true); }}>Continuar</button>
+        <Link className="adm-btn adm-btn-ghost" href="/admin/clientes">Cliente não cadastrado? Comece pelo cadastro de clientes</Link>
+      </div>
+      <button type="button" className="adm-link-btn" onClick={() => { patch('kind', 'owned'); setOwnerChosen(true); }}>É um veículo do estoque próprio, sem cliente</button>
+    </>}
+  </section>;
   return <div className="adm-wizard">
     <ol className="adm-stepper" aria-label="Etapas do cadastro">
       {steps.map((item, index) => <li key={item.id} className={index === step ? 'is-current' : index < step ? 'is-done' : ''} aria-current={index === step ? 'step' : undefined}>
@@ -196,6 +222,15 @@ export default function VehicleWizard({ slug, plateLookupEnabled }: { slug?: str
         <label className="adm-field">Cor<input value={form.color} onChange={event => patch('color', event.target.value)}/></label>
         <label className="adm-field">Tipo<input value={form.type} onChange={event => patch('type', event.target.value)} placeholder="SUV, sedan, hatch..."/></label>
         <label className="adm-field adm-full">Situação<select value={form.status} onChange={event => patch('status', event.target.value)}><option>Disponível</option><option>Reservado</option><option>Vendido</option></select></label>
+        {crmEnabled && <fieldset className="adm-fieldset adm-full adm-internal">
+          <legend>Cliente e negociação <span className="adm-badge">Uso interno · não aparece no site</span></legend>
+          <div className="adm-grid">
+            <label className="adm-field adm-full">Proprietário (cliente do CRM)<select value={form.ownerId} onChange={event => patch('ownerId', event.target.value)}><option value="">Sem proprietário vinculado</option>{owners.map(owner => <option key={owner.id} value={owner.id}>{owner.name} · {formatPhone(owner.phone)}</option>)}</select></label>
+            <label className="adm-field">Tipo<select value={form.kind} onChange={event => patch('kind', event.target.value)}>{Object.entries(vehicleKinds).map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select></label>
+            <label className="adm-field">Valor combinado com o proprietário (R$)<input inputMode="decimal" value={form.ownerPrice} onChange={event => patch('ownerPrice', event.target.value)}/></label>
+            <label className="adm-field">Valor mínimo autorizado (R$)<input inputMode="decimal" value={form.minimumPrice} onChange={event => patch('minimumPrice', event.target.value)}/></label>
+          </div>
+        </fieldset>}
         <label className="adm-field adm-full">Histórico, laudo, revisões e diferenciais<textarea rows={5} value={form.notes} onChange={event => patch('notes', event.target.value)} placeholder="Ex.: único dono, manual, chave reserva, laudo aprovado..."/></label>
       </div>}
 
@@ -218,7 +253,7 @@ export default function VehicleWizard({ slug, plateLookupEnabled }: { slug?: str
             <span>{form.manufactureYear || '—'}/{form.modelYear || '—'} · {form.transmission || 'Câmbio a definir'} · {form.fuel || 'Combustível a definir'}</span>
             <span>{numeric(form.mileage) ? `${numeric(form.mileage).toLocaleString('pt-BR')} km` : 'Km não informado'} · {form.color || 'Cor não informada'}</span>
             <b>{numeric(form.price) > 0 ? money(numeric(form.price)) : 'Preço não informado'}</b>
-            <span>{form.images.length} foto(s) · {form.status}</span>
+            <span>{form.images.length} foto(s) · {form.status}{form.ownerId && owners.find(owner => owner.id === form.ownerId) ? ` · Proprietário: ${owners.find(owner => owner.id === form.ownerId)?.name}` : ''}</span>
           </div>
         </div>
         {missing.length > 0

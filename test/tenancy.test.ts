@@ -56,9 +56,9 @@ describe('multi-cliente', () => {
 
   it('migra os dados existentes para o primeiro cliente e é idempotente', async () => {
     const applied = await runMigrations(migrationDb, migrationsDir, () => undefined);
-    assert.deepEqual(applied, ['002_multitenant.sql', '003_access_codes.sql', '004_code_requests.sql']);
+    assert.deepEqual(applied, ['002_multitenant.sql', '003_access_codes.sql', '004_code_requests.sql', '005_crm.sql', '006_vehicle_owner.sql', '007_modules_consortium.sql', '008_contemplation.sql', '009_client_address.sql']);
     assert.deepEqual(await runMigrations(migrationDb, migrationsDir, () => undefined), []);
-    assert.equal((await readdir(migrationsDir)).length, 4);
+    assert.equal((await readdir(migrationsDir)).length, 9);
 
     const vehicles = (await db.query<{ tenant_id: string; slug: string }>('SELECT tenant_id, slug FROM vehicles')).rows;
     assert.deepEqual(vehicles, [{ tenant_id: 'mesquiatti', slug: 'local-legado' }]);
@@ -101,6 +101,32 @@ describe('multi-cliente', () => {
     assert.equal(await findPhoto('t-b', 'local-so-b', '1'), jpeg);
     assert.deepEqual((await listAdmin('t-a')).map(v => v.slug).sort(), ['local-civic', 'local-rascunho']);
     assert.deepEqual((await listAdmin('mesquiatti')).map(v => v.slug), ['local-legado']);
+  });
+
+  it('módulos: o cliente começa só com veículos, aceita consórcio e rejeita módulo desconhecido', async () => {
+    const [before] = await db.query<{ modules: string[] }>(`SELECT modules FROM tenants WHERE id = 'mesquiatti'`).then(r => r.rows);
+    assert.deepEqual(before.modules, ['vehicles']);
+    await db.query(`UPDATE tenants SET modules = ARRAY['vehicles','consortium']::text[] WHERE id = 'mesquiatti'`);
+    await assert.rejects(db.query(`UPDATE tenants SET modules = ARRAY['outro']::text[] WHERE id = 'mesquiatti'`));
+    await db.query(`UPDATE tenants SET modules = ARRAY['vehicles']::text[] WHERE id = 'mesquiatti'`);
+  });
+
+  it('guarda o proprietário e os valores internos do CRM sem expô-los no catálogo público', async () => {
+    await db.query(`INSERT INTO crm_clients (id, tenant_id, name, phone) VALUES ('cli-1', 't-a', 'Maria Teste', '11988880001')`);
+    await storeVehicle('t-a', vehicle('local-com-dono', 'Dono A', { ownerId: 'cli-1', kind: 'intermediary', ownerPrice: 40000, minimumPrice: 38000 }), false);
+    const admin = (await listAdmin('t-a')).find(v => v.slug === 'local-com-dono');
+    assert.equal(admin?.ownerId, 'cli-1');
+    assert.equal(admin?.ownerName, 'Maria Teste');
+    assert.equal(admin?.kind, 'intermediary');
+    assert.equal(admin?.ownerPrice, 40000);
+    assert.equal(admin?.minimumPrice, 38000);
+    const stored = (await db.query<{ details: Record<string, unknown> }>(`SELECT details FROM vehicles WHERE slug = 'local-com-dono'`)).rows[0].details;
+    for (const key of ['ownerId', 'ownerName', 'kind', 'ownerPrice', 'minimumPrice']) assert.equal(key in stored, false, `${key} não pode ir para o JSON do site`);
+    const published = await findPublished('t-a', 'local-com-dono');
+    assert.equal(JSON.stringify(published).includes('Maria'), false);
+    assert.equal('ownerPrice' in (published ?? {}), false);
+    await assert.rejects(db.query(`DELETE FROM crm_clients WHERE id = 'cli-1'`), 'cliente com veículo vinculado não pode ser apagado');
+    await deleteVehicle('t-a', 'local-com-dono');
   });
 
   it('não permite que um cliente altere ou apague veículos de outro', async () => {

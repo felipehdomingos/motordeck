@@ -1,11 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { adminPermissions, attachInviteCode, createAdminUser, createInvite, inviteTtlHours, pendingPasswordHash } from './admin-access';
+import { cleanModules, type ModuleId } from './modules';
 import { query } from './postgres';
 import { clearTenantCache } from './tenant';
 
 export type TenantSummary = {
   id: string; slug: string; name: string; status: 'active' | 'suspended'; created_at: string;
-  domains: string[]; admins: number; pending_admins: number; vehicles: number;
+  modules: ModuleId[]; domains: string[]; admins: number; pending_admins: number; vehicles: number;
 };
 
 export const validTenantSlug = (value: string) => /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(value);
@@ -24,7 +25,7 @@ export function usernameFromEmail(email: string) {
 
 export async function listTenants() {
   return query<TenantSummary>(
-    `SELECT t.id, t.slug, t.name, t.status, t.created_at,
+    `SELECT t.id, t.slug, t.name, t.status, t.created_at, t.modules,
        COALESCE((SELECT array_agg(d.host ORDER BY d.host) FROM tenant_domains d WHERE d.tenant_id = t.id), '{}') AS domains,
        (SELECT count(*)::int FROM admin_users u WHERE u.tenant_id = t.id AND u.active) AS admins,
        (SELECT count(*)::int FROM admin_users u WHERE u.tenant_id = t.id AND u.active AND u.password_hash = $1) AS pending_admins,
@@ -34,7 +35,7 @@ export async function listTenants() {
   );
 }
 
-export type NewTenant = { slug: string; name: string; host: string; adminName: string; adminEmail: string };
+export type NewTenant = { slug: string; name: string; host: string; adminName: string; adminEmail: string; modules?: ModuleId[] };
 
 // Tudo em uma única instrução: o cliente, o domínio e o administrador são criados juntos ou nenhum deles.
 export async function createTenantWithAdmin(input: NewTenant) {
@@ -42,17 +43,23 @@ export async function createTenantWithAdmin(input: NewTenant) {
   const userId = randomBytes(16).toString('hex');
   const email = input.adminEmail.toLowerCase();
   await query(
-    `WITH t AS (INSERT INTO tenants (id, slug, name) VALUES ($1, $2, $3) RETURNING id),
+    `WITH t AS (INSERT INTO tenants (id, slug, name, modules) VALUES ($1, $2, $3, $11::text[]) RETURNING id),
           d AS (INSERT INTO tenant_domains (host, tenant_id) SELECT $4, id FROM t RETURNING host)
      INSERT INTO admin_users (id, tenant_id, username, email, name, password_hash, role, permissions)
      SELECT $5, id, $6, $7, $8, $9, 'owner', $10::jsonb FROM t`,
-    [tenantId, input.slug, input.name.trim(), input.host, userId, usernameFromEmail(email), email, input.adminName.trim(), pendingPasswordHash, JSON.stringify(adminPermissions)],
+    [tenantId, input.slug, input.name.trim(), input.host, userId, usernameFromEmail(email), email, input.adminName.trim(), pendingPasswordHash, JSON.stringify(adminPermissions), cleanModules(input.modules ?? ['vehicles'])],
   );
   return { tenantId, userId };
 }
 
 export async function setTenantStatus(tenantId: string, status: 'active' | 'suspended') {
   const rows = await query<{ id: string }>('UPDATE tenants SET status = $2 WHERE id = $1 RETURNING id', [tenantId, status]);
+  clearTenantCache();
+  return rows.length > 0;
+}
+
+export async function setTenantModules(tenantId: string, modules: ModuleId[]) {
+  const rows = await query<{ id: string }>('UPDATE tenants SET modules = $2::text[] WHERE id = $1 RETURNING id', [tenantId, cleanModules(modules)]);
   clearTenantCache();
   return rows.length > 0;
 }

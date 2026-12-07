@@ -2,6 +2,7 @@ import { getAdminSession, hasPermission } from '@/lib/admin-access';
 import { lookupPlate, PlateLookupError, providerErrors } from '@/lib/placaefipe-server';
 import { isSameOrigin } from '@/lib/origin';
 import { normalizePlate } from '@/lib/plate-lookup';
+import { tenantModules } from '@/lib/module-access';
 
 const headers = { 'Cache-Control': 'private, no-store' };
 const error = (message: string, status: number) => Response.json({ message }, { status, headers });
@@ -10,6 +11,7 @@ export async function POST(request: Request) {
   const session = await getAdminSession(request.headers);
   if (!session) return error('Sessão administrativa necessária.', 401);
   if (!hasPermission(session, 'plate:lookup')) return error('Seu usuário não tem permissão para consultar placas.', 403);
+  if (!(await tenantModules(request.headers)).includes('vehicles')) return error('O módulo de veículos não está liberado para o seu plano.', 403);
   if (!isSameOrigin(request)) return error('Origem inválida.', 403);
 
   const body = await request.json().catch(() => null);

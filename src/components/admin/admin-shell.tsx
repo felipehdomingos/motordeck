@@ -3,16 +3,26 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CarFront, ExternalLink, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, ShieldCheck, X, type LucideIcon } from 'lucide-react';
+import { CarFront, ContactRound, Landmark, ExternalLink, LayoutDashboard, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, ShieldCheck, Sun, X, type LucideIcon } from 'lucide-react';
 
 // Para criar uma nova área do painel: adicione uma entrada aqui (e a página em src/app/admin/<área>).
 // `permission` esconde o item de quem não pode usar; sem ele, todo usuário do painel vê.
-type NavItem = { href: string; label: string; icon: LucideIcon; permission?: string; exact?: boolean };
+type NavItem = { href: string; label: string; icon: LucideIcon; permission?: string; module?: string; exact?: boolean };
 type NavSection = { title: string; items: NavItem[] };
 const sections: NavSection[] = [
   { title: 'Principal', items: [
     { href: '/admin', label: 'Visão geral', icon: LayoutDashboard, exact: true },
-    { href: '/admin/veiculos', label: 'Veículos', icon: CarFront },
+  ] },
+  { title: 'Veículos', items: [
+    { href: '/admin/veiculos/painel', label: 'Painel', icon: LayoutDashboard, permission: 'vehicles:read', module: 'vehicles', exact: true },
+    { href: '/admin/veiculos', label: 'Estoque', icon: CarFront, permission: 'vehicles:read', module: 'vehicles', exact: true },
+  ] },
+  { title: 'Consórcio', items: [
+    { href: '/admin/consorcio', label: 'Painel', icon: LayoutDashboard, permission: 'consortium:read', module: 'consortium', exact: true },
+    { href: '/admin/consorcio/cotas', label: 'Cotas', icon: Landmark, permission: 'consortium:read', module: 'consortium' },
+  ] },
+  { title: 'Clientes', items: [
+    { href: '/admin/clientes', label: 'Cadastro de clientes', icon: ContactRound, permission: 'crm:read', module: 'any' },
   ] },
   { title: 'Administração', items: [
     { href: '/admin/usuarios', label: 'Acessos e permissões', icon: ShieldCheck, permission: 'users:manage' },
@@ -21,25 +31,28 @@ const sections: NavSection[] = [
 
 export type ShellUser = { name: string; email: string; roleLabel: string; permissions: string[]; owner: boolean };
 
-export default function AdminShell({ user, tenantName, siteUrl, children }: { user: ShellUser; tenantName: string; siteUrl: string; children: ReactNode }) {
+export default function AdminShell({ user, tenantName, siteUrl, modules, children }: { user: ShellUser; tenantName: string; siteUrl: string; modules: string[]; children: ReactNode }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [open, setOpen] = useState(false);
+  const [dark, setDark] = useState(false);
   const [drawerPath, setDrawerPath] = useState(pathname);
 
   // Lembra se o menu estava recolhido.
   // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { setCollapsed(localStorage.getItem('admin-sidebar') === 'collapsed'); }, []);
+  useEffect(() => { setCollapsed(localStorage.getItem('admin-sidebar') === 'collapsed'); setDark(localStorage.getItem('admin-theme') === 'dark'); }, []);
   // Fecha a gaveta do celular ao trocar de página.
   if (drawerPath !== pathname) { setDrawerPath(pathname); setOpen(false); }
 
   const toggle = () => setCollapsed(current => { localStorage.setItem('admin-sidebar', current ? 'open' : 'collapsed'); return !current; });
-  const allowed = (item: NavItem) => !item.permission || user.owner || user.permissions.includes(item.permission);
+  const licensed = (item: NavItem) => !item.module || (item.module === 'any' ? modules.length > 0 : modules.includes(item.module));
+  const allowed = (item: NavItem) => licensed(item) && (!item.permission || user.owner || user.permissions.includes(item.permission));
   const active = (item: NavItem) => item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
+  const toggleTheme = () => setDark(current => { localStorage.setItem('admin-theme', current ? 'light' : 'dark'); return !current; });
   async function logout() { await fetch('/api/auth/logout', { method: 'POST' }); window.location.assign('/login'); }
   const initials = user.name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'U';
 
-  return <div className={`adm-app${collapsed ? ' is-collapsed' : ''}${open ? ' is-open' : ''}`}>
+  return <div className={`adm-app${collapsed ? ' is-collapsed' : ''}${open ? ' is-open' : ''}`} data-theme={dark ? 'dark' : 'light'}>
     <header className="adm-topbar">
       <button type="button" className="adm-icon-btn" aria-label="Abrir menu" aria-expanded={open} aria-controls="adm-sidebar" onClick={() => setOpen(true)}><Menu size={20}/></button>
       <span className="adm-brand-mini">{tenantName}</span>
@@ -62,6 +75,7 @@ export default function AdminShell({ user, tenantName, siteUrl, children }: { us
       </nav>
       <div className="adm-sidebar-foot">
         <a className="adm-nav-link" href={siteUrl} target="_blank" rel="noreferrer" title={collapsed ? 'Ver site' : undefined}><ExternalLink size={18}/><span>Ver site</span></a>
+        <button type="button" className="adm-theme" onClick={toggleTheme} title={dark ? 'Tema claro' : 'Tema escuro'}>{dark ? <Sun size={18}/> : <Moon size={18}/>}<span>{dark ? 'Tema claro' : 'Tema escuro'}</span></button>
         <div className="adm-user">
           <span className="adm-avatar" aria-hidden="true">{initials}</span>
           <span className="adm-user-text"><strong>{user.name}</strong><small>{user.roleLabel}</small></span>
