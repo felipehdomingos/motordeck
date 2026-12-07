@@ -17,18 +17,6 @@ const text = (value: unknown, max: number, label: string, required = false) => {
   if (required && !v) throw new CrmError(`Informe ${label.toLowerCase()}.`);
   return v;
 };
-const int = (value: unknown, label: string, min: number, max: number) => {
-  if (value === null || value === undefined || value === '') return null;
-  const n = Number(value);
-  if (!Number.isInteger(n) || n < min || n > max) throw new CrmError(`${label} inválido.`);
-  return n;
-};
-const cents = (value: unknown, label: string) => {
-  if (value === null || value === undefined || value === '') return null;
-  const n = Number(value);
-  if (!Number.isInteger(n) || n < 0 || n > 100_000_000_00) throw new CrmError(`${label} inválido.`);
-  return n;
-};
 
 const toClient = (r: ClientRow): CrmClient => ({ id: r.id, name: r.name, phone: r.phone, email: r.email, city: r.city, state: r.state, zip: r.zip, street: r.street, addressNumber: r.address_number, complement: r.complement, neighborhood: r.neighborhood, source: r.source, notes: r.notes, doNotContact: r.do_not_contact, archived: r.archived, createdAt: r.created_at, vehicleCount: Number(r.vehicle_count) });
 const like = (q: string) => `%${q.replace(/[\\%_]/g, m => '\\' + m)}%`;
